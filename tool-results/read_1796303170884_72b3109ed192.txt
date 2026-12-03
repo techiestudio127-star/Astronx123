@@ -1,0 +1,1133 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useRef, useState, type FormEvent } from "react";
+     4→import {
+     5→  AlertCircle,
+     6→  Info,
+     7→  Leaf,
+     8→  Loader2,
+     9→  Mic,
+    10→  Send,
+    11→  Square,
+    12→  Trash2,
+    13→  Volume2,
+    14→  VolumeX,
+    15→  X,
+    16→} from "lucide-react";
+    17→import { toast } from "sonner";
+    18→import { Button } from "@/components/ui/button";
+    19→import { Input } from "@/components/ui/input";
+    20→import {
+    21→  AlertDialog,
+    22→  AlertDialogAction,
+    23→  AlertDialogCancel,
+    24→  AlertDialogContent,
+    25→  AlertDialogDescription,
+    26→  AlertDialogFooter,
+    27→  AlertDialogHeader,
+    28→  AlertDialogTitle,
+    29→  AlertDialogTrigger,
+    30→} from "@/components/ui/alert-dialog";
+    31→import { useAppStore, type Lang } from "@/lib/stores";
+    32→import { useI18n } from "@/lib/i18n";
+    33→import { get, post, del, ApiError } from "@/lib/api-client";
+    34→import { cn } from "@/lib/utils";
+    35→
+    36→/* ------------------------------------------------------------------ */
+    37→/* Types                                                               */
+    38→/* ------------------------------------------------------------------ */
+    39→
+    40→interface ChatMsg {
+    41→  id: string;
+    42→  role: "user" | "assistant";
+    43→  content: string;
+    44→  at: number;
+    45→  /** true => failed send, offer Retry */
+    46→  error?: boolean;
+    47→  /** original question kept for Retry */
+    48→  retryText?: string;
+    49→}
+    50→
+    51→interface FarmApi {
+    52→  name: string;
+    53→  village?: string | null;
+    54→  district?: string | null;
+    55→  landArea?: number | null;
+    56→  areaUnit?: string | null;
+    57→  soilType?: string | null;
+    58→  irrigation?: string | null;
+    59→  crops?: { cropName: string; status: string }[];
+    60→}
+    61→
+    62→interface FarmSummary {
+    63→  name: string;
+    64→  village?: string;
+    65→  district?: string;
+    66→  landArea?: number;
+    67→  areaUnit?: string;
+    68→  soilType?: string;
+    69→  irrigation?: string;
+    70→  activeCrops: string[];
+    71→}
+    72→
+    73→interface HistoryApi {
+    74→  id: string;
+    75→  role: string;
+    76→  content: string;
+    77→  language?: string;
+    78→  createdAt: string;
+    79→}
+    80→
+    81→/* --- minimal SpeechRecognition typings (Tier 1 voice input) --- */
+    82→interface RecognitionAlt {
+    83→  transcript: string;
+    84→}
+    85→interface RecognitionResult {
+    86→  isFinal: boolean;
+    87→  length: number;
+    88→  [index: number]: RecognitionAlt;
+    89→}
+    90→interface RecognitionEventLike {
+    91→  resultIndex: number;
+    92→  results: { length: number; [index: number]: RecognitionResult };
+    93→}
+    94→interface RecognitionLike {
+    95→  lang: string;
+    96→  interimResults: boolean;
+    97→  continuous: boolean;
+    98→  start: () => void;
+    99→  stop: () => void;
+   100→  abort: () => void;
+   101→  onresult: ((ev: RecognitionEventLike) => void) | null;
+   102→  onerror: ((ev: { error?: string }) => void) | null;
+   103→  onend: (() => void) | null;
+   104→}
+   105→type RecognitionCtor = new () => RecognitionLike;
+   106→
+   107→function getRecognitionCtor(): RecognitionCtor | null {
+   108→  if (typeof window === "undefined") return null;
+   109→  const w = window as unknown as {
+   110→    SpeechRecognition?: RecognitionCtor;
+   111→    webkitSpeechRecognition?: RecognitionCtor;
+   112→  };
+   113→  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+   114→}
+   115→
+   116→/** Blob -> base64 (chunked btoa to avoid call-stack limits). */
+   117→async function blobToBase64(blob: Blob): Promise<string> {
+   118→  const buffer = await blob.arrayBuffer();
+   119→  const bytes = new Uint8Array(buffer);
+   120→  let binary = "";
+   121→  const CHUNK = 0x8000;
+   122→  for (let i = 0; i < bytes.length; i += CHUNK) {
+   123→    binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + CHUNK)));
+   124→  }
+   125→  return btoa(binary);
+   126→}
+   127→
+   128→let uidCounter = 0;
+   129→function uid(): string {
+   130→  uidCounter += 1;
+   131→  return `m-${Date.now().toString(36)}-${uidCounter}-${Math.random()
+   132→    .toString(36)
+   133→    .slice(2, 7)}`;
+   134→}
+   135→
+   136→function fmtTime(at: number, lang: Lang): string {
+   137→  try {
+   138→    const locale =
+   139→      lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN";
+   140→    return new Intl.DateTimeFormat(locale, {
+   141→      hour: "2-digit",
+   142→      minute: "2-digit",
+   143→    }).format(new Date(at));
+   144→  } catch {
+   145→    return "";
+   146→  }
+   147→}
+   148→
+   149→/* ------------------------------------------------------------------ */
+   150→/* Trilingual strings                                                  */
+   151→/* ------------------------------------------------------------------ */
+   152→
+   153→const TXT = {
+   154→  en: {
+   155→    title: "AI Assistant",
+   156→    subtitle: "Ask by voice or text",
+   157→    welcome:
+   158→      "Namaskar! I am your KrishiMitra AI assistant. Ask me about crops, plant diseases, fertilizer, weather or market prices - type or tap the mic.",
+   159→    thinking: "Assistant is thinking...",
+   160→    loginNote: "Login to keep your conversation history",
+   161→    placeholder: "Type your question...",
+   162→    micHint: "Voice needs microphone permission - typing works too",
+   163→    micDenied:
+   164→      "Microphone permission denied. Check browser settings - typing works too.",
+   165→    micError: "Could not hear. Try again or type.",
+   166→    noSpeech: "No speech detected",
+   167→    listening: "Listening...",
+   168→    transcribing: "Understanding your speech...",
+   169→    errorGeneric:
+   170→      "Could not get an answer. Please check your connection and try again.",
+   171→    clearTitle: "Clear conversation?",
+   172→    clearDesc: "All messages will be deleted. This cannot be undone.",
+   173→    clearAction: "Clear",
+   174→    clearAria: "Clear conversation",
+   175→    ttsAria: "Toggle voice replies",
+   176→    sendAria: "Send message",
+   177→    speakAria: "Tap to speak your question",
+   178→    stopAria: "Stop and send",
+   179→    cancelAria: "Cancel listening",
+   180→    logLabel: "Conversation",
+   181→    chips: [
+   182→      "Which crop should I grow now?",
+   183→      "Tomato leaves turning yellow - what to do?",
+   184→      "Will it rain this week?",
+   185→      "When is the best sowing time?",
+   186→    ],
+   187→  },
+   188→  kn: {
+   189→    title: "AI ಸಹಾಯಕ",
+   190→    subtitle: "ಧ್ವನಿ ಅಥವಾ ಬರಹದ ಮೂಲಕ ಕೇಳಿ",
+   191→    welcome:
+   192→      "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ಕೃಷಿಮಿತ್ರ AI ಸಹಾಯಕ. ಬೆಳೆಗಳು, ಸಸ್ಯ ರೋಗಗಳು, ಗೊಬ್ಬರ, ಹವಾಮಾನ ಅಥವಾ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳ ಬಗ್ಗೆ ಕೇಳಿ - ಬರೆಯಿರಿ ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ.",
+   193→    thinking: "ಸಹಾಯಕ ಯೋಚಿಸುತ್ತಿದೆ...",
+   194→    loginNote: "ನಿಮ್ಮ ಸಂಭಾಷಣೆಯ ಇತಿಹಾಸ ಉಳಿಸಲು ಲಾಗಿನ್ ಮಾಡಿ",
+   195→    placeholder: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಬರೆಯಿರಿ...",
+   196→    micHint: "ಧ್ವನಿಗೆ ಮೈಕ್ ಅನುಮತಿ ಬೇಕು - ಬರೆಯುವುದು ಸಹ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
+   197→    micDenied:
+   198→      "ಮೈಕ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್ ಪರಿಶೀಲಿಸಿ - ಬರೆಯುವುದು ಸಹ ಕೆಲಸ ಮಾಡುತ್ತದೆ.",
+   199→    micError: "ಕೇಳಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಬರೆಯಿರಿ.",
+   200→    noSpeech: "ಮಾತು ಪತ್ತೆಯಾಗಲಿಲ್ಲ",
+   201→    listening: "ಆಲಿಸಲಾಗುತ್ತಿದೆ...",
+   202→    transcribing: "ನಿಮ್ಮ ಮಾತು ಅರ್ಥಮಾಡಿಕೊಳ್ಳಲಾಗುತ್ತಿದೆ...",
+   203→    errorGeneric:
+   204→      "ಉತ್ತರ ಪಡೆಯಲಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+   205→    clearTitle: "ಸಂಭಾಷಣೆ ಅಳಿಸಬೇಕೆ?",
+   206→    clearDesc:
+   207→      "ಎಲ್ಲಾ ಸಂದೇಶಗಳು ಅಳಿಸಲಾಗುತ್ತದೆ. ಇದನ್ನು ರದ್ದು ಮಾಡಲಾಗುವುದಿಲ್ಲ.",
+   208→    clearAction: "ತೆರವುಗೊಳಿಸಿ",
+   209→    clearAria: "ಸಂಭಾಷಣೆ ತೆರವುಗೊಳಿಸಿ",
+   210→    ttsAria: "ಧ್ವನಿ ಉತ್ತರ ಆನ್/ಆಫ್ ಮಾಡಿ",
+   211→    sendAria: "ಸಂದೇಶ ಕಳುಹಿಸಿ",
+   212→    speakAria: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಹೇಳಲು ಒತ್ತಿ",
+   213→    stopAria: "ನಿಲ್ಲಿಸಿ ಮತ್ತು ಕಳುಹಿಸಿ",
+   214→    cancelAria: "ಆಲಿಸುವುದನ್ನು ರದ್ದು ಮಾಡಿ",
+   215→    logLabel: "ಸಂಭಾಷಣೆ",
+   216→    chips: [
+   217→      "ಈಗ ಯಾವ ಬೆಳೆ ಬೆಳೆಯಬೇಕು?",
+   218→      "ಟೊಮೇಟೊ ಎಲೆ ಹಳದಿಯಾಗಿದೆ ಏನು ಮಾಡುವುದು?",
+   219→      "ಈ ವಾರ ಮಳೆ ಇದೆಯಾ?",
+   220→      "ಬೆಳೆ ಬಿತ್ತನೆ ಸಮಯ ಯಾವಾಗ?",
+   221→    ],
+   222→  },
+   223→  hi: {
+   224→    title: "AI सहायक",
+   225→    subtitle: "आवाज़ या टेक्स्ट से पूछें",
+   226→    welcome:
+   227→      "नमस्कार! मैं आपका कृषिमित्र AI सहायक हूँ। फसलें, पौधों की बीमारियाँ, खाद, मौसम या मंडी भाव के बारे में पूछें - टाइप करें या माइक दबाएँ।",
+   228→    thinking: "सहायक सोच रहा है...",
+   229→    loginNote: "अपनी बातचीत का इतिहास सहेजने के लिए लॉगिन करें",
+   230→    placeholder: "अपना सवाल लिखें...",
+   231→    micHint: "आवाज़ के लिए माइक की अनुमति चाहिए - टाइपिंग भी काम करती है",
+   232→    micDenied:
+   233→      "माइक की अनुमति नहीं मिली. ब्राउज़र सेटिंग जाँचें - टाइपिंग भी काम करती है.",
+   234→    micError: "आवाज़ समझ नहीं आई. फिर कोशिश करें या टाइप करें.",
+   235→    noSpeech: "आवाज़ पकड़ में नहीं आई",
+   236→    listening: "सुन रहा हूँ...",
+   237→    transcribing: "आपकी आवाज़ समझ रहे हैं...",
+   238→    errorGeneric:
+   239→      "उत्तर नहीं मिल सका. कनेक्शन जाँचें और फिर कोशिश करें.",
+   240→    clearTitle: "बातचीत साफ़ करें?",
+   241→    clearDesc: "सभी संदेश हट जाएंगे. इसे वापस नहीं किया जा सकता.",
+   242→    clearAction: "साफ़ करें",
+   243→    clearAria: "बातचीत साफ़ करें",
+   244→    ttsAria: "आवाज़ में जवाब चालू/बंद करें",
+   245→    sendAria: "संदेश भेजें",
+   246→    speakAria: "अपना सवाल बोलने के लिए दबाएँ",
+   247→    stopAria: "रोकें और भेजें",
+   248→    cancelAria: "सुनना रद्द करें",
+   249→    logLabel: "बातचीत",
+   250→    chips: [
+   251→      "अब कौन सी फसल उगाऊँ?",
+   252→      "टमाटर की पत्तियाँ पीली हैं, क्या करूँ?",
+   253→      "इस हफ्ते बारिश है क्या?",
+   254→      "बुवाई का सही समय क्या है?",
+   255→    ],
+   256→  },
+   257→} as const;
+   258→
+   259→function makeWelcome(lang: Lang): ChatMsg {
+   260→  return {
+   261→    id: "welcome",
+   262→    role: "assistant",
+   263→    content: TXT[lang].welcome,
+   264→    at: Date.now(),
+   265→  };
+   266→}
+   267→
+   268→/* ------------------------------------------------------------------ */
+   269→/* Message bubble                                                      */
+   270→/* ------------------------------------------------------------------ */
+   271→
+   272→function MessageRow({
+   273→  msg,
+   274→  lang,
+   275→  typingLabel,
+   276→  retryLabel,
+   277→  onRetry,
+   278→}: {
+   279→  msg: ChatMsg;
+   280→  lang: Lang;
+   281→  typingLabel: string;
+   282→  retryLabel: string;
+   283→  onRetry: (msg: ChatMsg) => void;
+   284→}) {
+   285→  const isUser = msg.role === "user";
+   286→  const isTyping = !isUser && msg.content === "";
+   287→
+   288→  return (
+   289→    <div className={cn("flex w-full flex-col", isUser ? "items-end" : "items-start")}>
+   290→      <div
+   291→        className={cn(
+   292→          "flex w-full items-start gap-2",
+   293→          isUser ? "justify-end" : "justify-start"
+   294→        )}
+   295→      >
+   296→        {!isUser && (
+   297→          <div
+   298→            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10"
+   299→            aria-hidden
+   300→          >
+   301→            <Leaf className="h-4 w-4 text-primary" />
+   302→          </div>
+   303→        )}
+   304→        {isTyping ? (
+   305→          <div
+   306→            className="rounded-2xl rounded-bl-sm border bg-card px-4 py-3.5"
+   307→            role="status"
+   308→            aria-label={typingLabel}
+   309→          >
+   310→            <span className="flex items-center gap-1.5">
+   311→              <span className="h-2 w-2 animate-bounce rounded-full bg-primary/60" />
+   312→              <span
+   313→                className="h-2 w-2 animate-bounce rounded-full bg-primary/60"
+   314→                style={{ animationDelay: "150ms" }}
+   315→              />
+   316→              <span
+   317→                className="h-2 w-2 animate-bounce rounded-full bg-primary/60"
+   318→                style={{ animationDelay: "300ms" }}
+   319→              />
+   320→            </span>
+   321→          </div>
+   322→        ) : (
+   323→          <div
+   324→            className={cn(
+   325→              "max-w-[85%] whitespace-pre-wrap break-words px-4 py-2.5 text-base leading-relaxed sm:max-w-[75%]",
+   326→              isUser
+   327→                ? "rounded-2xl rounded-br-sm bg-primary text-primary-foreground"
+   328→                : msg.error
+   329→                  ? "rounded-2xl rounded-bl-sm border border-destructive/40 bg-destructive/5 text-destructive"
+   330→                  : "rounded-2xl rounded-bl-sm border bg-card"
+   331→            )}
+   332→          >
+   333→            {msg.error ? (
+   334→              <div className="flex flex-col gap-2">
+   335→                <div className="flex items-start gap-2">
+   336→                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+   337→                  <span>{msg.content}</span>
+   338→                </div>
+   339→                <Button
+   340→                  size="sm"
+   341→                  variant="outline"
+   342→                  className="h-8 self-start"
+   343→                  onClick={() => onRetry(msg)}
+   344→                >
+   345→                  {retryLabel}
+   346→                </Button>
+   347→              </div>
+   348→            ) : (
+   349→              <span>{msg.content}</span>
+   350→            )}
+   351→          </div>
+   352→        )}
+   353→      </div>
+   354→      <span className="mt-0.5 px-1 text-[10px] text-muted-foreground">
+   355→        {fmtTime(msg.at, lang)}
+   356→      </span>
+   357→    </div>
+   358→  );
+   359→}
+   360→
+   361→/* ------------------------------------------------------------------ */
+   362→/* AssistantView                                                       */
+   363→/* ------------------------------------------------------------------ */
+   364→
+   365→export default function AssistantView() {
+   366→  const { lang, t } = useI18n();
+   367→  const user = useAppStore((s) => s.user);
+   368→  const setView = useAppStore((s) => s.setView);
+   369→  const s = TXT[lang];
+   370→  const userId = user?.id ?? null;
+   371→
+   372→  const [messages, setMessages] = useState<ChatMsg[]>(() => [makeWelcome(lang)]);
+   373→  const [input, setInput] = useState("");
+   374→  const [pending, setPending] = useState(false);
+   375→  const [listening, setListening] = useState(false);
+   376→  const [recordingState, setRecordingState] = useState<
+   377→    "idle" | "recording" | "processing"
+   378→  >("idle");
+   379→  const [ttsEnabled, setTtsEnabled] = useState(true);
+   380→  const [micMode, setMicMode] = useState<"speech" | "recorder" | null>(null);
+   381→
+   382→  /* refs */
+   383→  const scrollRef = useRef<HTMLDivElement | null>(null);
+   384→  const pendingRef = useRef(false);
+   385→  const listeningRef = useRef(false);
+   386→  const cancelledRef = useRef(false);
+   387→  const aliveRef = useRef(true);
+   388→  const activityRef = useRef(false);
+   389→  const placeholderIdRef = useRef<string | null>(null);
+   390→  const recognitionRef = useRef<RecognitionLike | null>(null);
+   391→  const recorderRef = useRef<MediaRecorder | null>(null);
+   392→  const streamRef = useRef<MediaStream | null>(null);
+   393→  const audioRef = useRef<HTMLAudioElement | null>(null);
+   394→  const farmsCtxRef = useRef<FarmSummary[] | null | undefined>(undefined);
+   395→  const langRef = useRef(lang);
+   396→  const ttsEnabledRef = useRef(ttsEnabled);
+   397→  const sendMessageRef = useRef<(text: string) => void>(() => undefined);
+   398→
+   399→  useEffect(() => {
+   400→    langRef.current = lang;
+   401→  }, [lang]);
+   402→  useEffect(() => {
+   403→    ttsEnabledRef.current = ttsEnabled;
+   404→  }, [ttsEnabled]);
+   405→
+   406→  /* persisted TTS preference */
+   407→  useEffect(() => {
+   408→    try {
+   409→      const v = window.localStorage.getItem("km-tts");
+   410→      if (v !== null) setTtsEnabled(v === "1");
+   411→    } catch {
+   412→      // storage unavailable
+   413→    }
+   414→  }, []);
+   415→
+   416→  /* voice-input capability detection (Tier 1 / Tier 2) */
+   417→  useEffect(() => {
+   418→    if (getRecognitionCtor()) {
+   419→      setMicMode("speech");
+   420→      return;
+   421→    }
+   422→    const hasRecorder =
+   423→      typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined";
+   424→    const hasStream =
+   425→      typeof navigator !== "undefined" &&
+   426→      !!navigator.mediaDevices &&
+   427→      typeof navigator.mediaDevices.getUserMedia === "function";
+   428→    setMicMode(hasRecorder && hasStream ? "recorder" : null);
+   429→  }, []);
+   430→
+   431→  /* load server history (logged-in); guests stay memory-only */
+   432→  useEffect(() => {
+   433→    let cancelled = false;
+   434→    (async () => {
+   435→      try {
+   436→        const data = await get<{ messages: HistoryApi[] }>("/api/chat");
+   437→        if (cancelled || activityRef.current) return;
+   438→        const list: ChatMsg[] = (data.messages ?? [])
+   439→          .filter(
+   440→            (m) =>
+   441→              m &&
+   442→              typeof m.content === "string" &&
+   443→              m.content.trim().length > 0
+   444→          )
+   445→          .map((m) => ({
+   446→            id: m.id || uid(),
+   447→            role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+   448→            content: m.content,
+   449→            at: Date.parse(m.createdAt) || Date.now(),
+   450→          }));
+   451→        if (list.length > 0) {
+   452→          list.sort((a, b) => a.at - b.at);
+   453→          setMessages(list);
+   454→        }
+   455→      } catch {
+   456→        // offline / error: keep local welcome-only state
+   457→      }
+   458→    })();
+   459→    return () => {
+   460→      cancelled = true;
+   461→    };
+   462→  }, [userId]);
+   463→
+   464→  /* auto-scroll to newest message */
+   465→  useEffect(() => {
+   466→    const el = scrollRef.current;
+   467→    if (!el) return;
+   468→    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+   469→  }, [messages, pending, listening]);
+   470→
+   471→  /* unmount cleanup: stop recognition, recorder, stream, audio, synthesis */
+   472→  useEffect(() => {
+   473→    aliveRef.current = true;
+   474→    return () => {
+   475→      aliveRef.current = false;
+   476→      cancelledRef.current = true;
+   477→      try {
+   478→        recognitionRef.current?.abort();
+   479→      } catch {
+   480→        // noop
+   481→      }
+   482→      recognitionRef.current = null;
+   483→      try {
+   484→        const rec = recorderRef.current;
+   485→        if (rec && rec.state !== "inactive") rec.stop();
+   486→      } catch {
+   487→        // noop
+   488→      }
+   489→      recorderRef.current = null;
+   490→      streamRef.current?.getTracks().forEach((tr) => tr.stop());
+   491→      streamRef.current = null;
+   492→      try {
+   493→        audioRef.current?.pause();
+   494→      } catch {
+   495→        // noop
+   496→      }
+   497→      audioRef.current = null;
+   498→      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+   499→        try {
+   500→          window.speechSynthesis.cancel();
+   501→        } catch {
+   502→          // noop
+   503→        }
+   504→      }
+   505→      pendingRef.current = false;
+   506→      listeningRef.current = false;
+   507→    };
+   508→  }, []);
+   509→
+   510→  /* ---------------------------------------------------------------- */
+   511→  /* Speech output (TTS)                                               */
+   512→  /* ---------------------------------------------------------------- */
+   513→
+   514→  function stopSpeaking() {
+   515→    try {
+   516→      audioRef.current?.pause();
+   517→    } catch {
+   518→      // noop
+   519→    }
+   520→    audioRef.current = null;
+   521→    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+   522→      try {
+   523→        window.speechSynthesis.cancel();
+   524→      } catch {
+   525→        // noop
+   526→      }
+   527→    }
+   528→  }
+   529→
+   530→  /** Browser speechSynthesis fallback when SDK TTS cannot speak the language. */
+   531→  function browserSpeak(text: string) {
+   532→    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+   533→    const synth = window.speechSynthesis;
+   534→    try {
+   535→      synth.cancel();
+   536→    } catch {
+   537→      // noop
+   538→    }
+   539→    const utter = new SpeechSynthesisUtterance(text);
+   540→    const l = langRef.current;
+   541→    const locale = l === "kn" ? "kn-IN" : l === "hi" ? "hi-IN" : "en-IN";
+   542→    utter.lang = locale;
+   543→    utter.rate = 0.95;
+   544→    const prefix = locale.slice(0, 2).toLowerCase();
+   545→    const voices = synth.getVoices();
+   546→    const norm = voices.map((v) => ({
+   547→      voice: v,
+   548→      code: v.lang.replace("_", "-").toLowerCase(),
+   549→    }));
+   550→    const voice =
+   551→      norm.find((x) => x.code === locale.toLowerCase())?.voice ??
+   552→      norm.find((x) => x.code.startsWith(prefix))?.voice;
+   553→    if (voice) utter.voice = voice;
+   554→    synth.speak(utter);
+   555→  }
+   556→
+   557→  /** Speak a reply: SDK TTS audio first, browser synthesis as fallback. */
+   558→  async function speak(text: string) {
+   559→    stopSpeaking();
+   560→    const trimmed = text.slice(0, 2000);
+   561→    if (!trimmed) return;
+   562→    try {
+   563→      const res = await post<{
+   564→        audioBase64?: string;
+   565→        mime?: string;
+   566→        fallback?: boolean;
+   567→      }>("/api/ai/tts", { text: trimmed, language: langRef.current });
+   568→      if (!aliveRef.current) return;
+   569→      if (res.audioBase64) {
+   570→        const audio = new Audio(
+   571→          `data:${res.mime ?? "audio/mpeg"};base64,${res.audioBase64}`
+   572→        );
+   573→        audioRef.current = audio;
+   574→        try {
+   575→          await audio.play();
+   576→        } catch {
+   577→          // autoplay blocked / interrupted: ignore
+   578→        }
+   579→        return;
+   580→      }
+   581→      if (res.fallback) browserSpeak(trimmed);
+   582→    } catch {
+   583→      // TTS is best-effort; never block the chat flow
+   584→    }
+   585→  }
+   586→
+   587→  function toggleTts() {
+   588→    const next = !ttsEnabled;
+   589→    setTtsEnabled(next);
+   590→    try {
+   591→      window.localStorage.setItem("km-tts", next ? "1" : "0");
+   592→    } catch {
+   593→      // storage unavailable
+   594→    }
+   595→    if (!next) stopSpeaking();
+   596→  }
+   597→
+   598→  /* ---------------------------------------------------------------- */
+   599→  /* Farm context (cached once per session)                            */
+   600→  /* ---------------------------------------------------------------- */
+   601→
+   602→  async function buildContext(): Promise<string | undefined> {
+   603→    const ctx: Record<string, unknown> = {};
+   604→    if (useAppStore.getState().user) {
+   605→      if (farmsCtxRef.current === undefined) {
+   606→        try {
+   607→          const data = await get<{ farms: FarmApi[] }>("/api/farms");
+   608→          farmsCtxRef.current = (data.farms ?? []).map((f) => ({
+   609→            name: f.name,
+   610→            village: f.village ?? undefined,
+   611→            district: f.district ?? undefined,
+   612→            landArea: f.landArea ?? undefined,
+   613→            areaUnit: f.areaUnit ?? undefined,
+   614→            soilType: f.soilType ?? undefined,
+   615→            irrigation: f.irrigation ?? undefined,
+   616→            activeCrops: (f.crops ?? [])
+   617→              .filter((c) => c.status === "active")
+   618→              .map((c) => c.cropName),
+   619→          }));
+   620→        } catch {
+   621→          farmsCtxRef.current = null;
+   622→        }
+   623→      }
+   624→      const farms = farmsCtxRef.current;
+   625→      if (farms && farms.length > 0) ctx.farms = farms;
+   626→    }
+   627→    /* last crop recommendation top crop, if present */
+   628→    const rec = useAppStore.getState().lastCropRec;
+   629→    if (rec && typeof rec === "object" && !Array.isArray(rec)) {
+   630→      const crops = (rec as { crops?: unknown }).crops;
+   631→      if (Array.isArray(crops) && crops.length > 0) {
+   632→        const first = crops[0];
+   633→        if (
+   634→          first &&
+   635→          typeof first === "object" &&
+   636→          typeof (first as { name?: unknown }).name === "string"
+   637→        ) {
+   638→          ctx.lastCropRecommendation = (first as { name: string }).name;
+   639→        }
+   640→      }
+   641→    }
+   642→    if (Object.keys(ctx).length === 0) return undefined;
+   643→    return JSON.stringify(ctx);
+   644→  }
+   645→
+   646→  /* ---------------------------------------------------------------- */
+   647→  /* Send flow                                                         */
+   648→  /* ---------------------------------------------------------------- */
+   649→
+   650→  function replacePlaceholder(next: ChatMsg) {
+   651→    const pid = placeholderIdRef.current;
+   652→    setMessages((prev) => prev.map((m) => (pid && m.id === pid ? next : m)));
+   653→  }
+   654→
+   655→  async function sendMessage(text: string) {
+   656→    const trimmed = text.trim();
+   657→    if (!trimmed || pendingRef.current) return; // double-send guard
+   658→    activityRef.current = true;
+   659→    pendingRef.current = true;
+   660→    setPending(true);
+   661→    setInput("");
+   662→    stopSpeaking(); // new message stops any playing answer
+   663→
+   664→    const userMsg: ChatMsg = {
+   665→      id: uid(),
+   666→      role: "user",
+   667→      content: trimmed,
+   668→      at: Date.now(),
+   669→    };
+   670→    const placeholder: ChatMsg = {
+   671→      id: uid(),
+   672→      role: "assistant",
+   673→      content: "",
+   674→      at: Date.now() + 1,
+   675→    };
+   676→    placeholderIdRef.current = placeholder.id;
+   677→    setMessages((prev) => [...prev, userMsg, placeholder]);
+   678→
+   679→    const context = await buildContext();
+   680→    try {
+   681→      const res = await post<{ reply: string }>("/api/chat", {
+   682→        message: trimmed,
+   683→        language: langRef.current,
+   684→        context,
+   685→      });
+   686→      const reply = typeof res?.reply === "string" ? res.reply.trim() : "";
+   687→      if (!reply) throw new ApiError("empty_reply", 200);
+   688→      replacePlaceholder({
+   689→        id: placeholder.id,
+   690→        role: "assistant",
+   691→        content: reply,
+   692→        at: Date.now(),
+   693→      });
+   694→      if (ttsEnabledRef.current) void speak(reply);
+   695→    } catch {
+   696→      replacePlaceholder({
+   697→        id: placeholder.id,
+   698→        role: "assistant",
+   699→        content: TXT[langRef.current].errorGeneric,
+   700→        at: Date.now(),
+   701→        error: true,
+   702→        retryText: trimmed,
+   703→      });
+   704→    } finally {
+   705→      placeholderIdRef.current = null;
+   706→      pendingRef.current = false;
+   707→      setPending(false);
+   708→    }
+   709→  }
+   710→
+   711→  useEffect(() => {
+   712→    sendMessageRef.current = sendMessage;
+   713→  });
+   714→
+   715→  function retryMessage(msg: ChatMsg) {
+   716→    setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+   717→    void sendMessage(msg.retryText ?? "");
+   718→  }
+   719→
+   720→  async function clearHistory() {
+   721→    stopSpeaking();
+   722→    setMessages([makeWelcome(langRef.current)]);
+   723→    if (user) {
+   724→      try {
+   725→        await del("/api/chat");
+   726→      } catch {
+   727→        // local reset already applied
+   728→      }
+   729→    }
+   730→  }
+   731→
+   732→  /* ---------------------------------------------------------------- */
+   733→  /* Voice input: Tier 1 SpeechRecognition / Tier 2 MediaRecorder      */
+   734→  /* ---------------------------------------------------------------- */
+   735→
+   736→  function startSpeechRecognition(): boolean {
+   737→    const Ctor = getRecognitionCtor();
+   738→    if (!Ctor || listeningRef.current) return false; // already-started guard
+   739→    let rec: RecognitionLike;
+   740→    try {
+   741→      rec = new Ctor();
+   742→    } catch {
+   743→      return false;
+   744→    }
+   745→    recognitionRef.current = rec;
+   746→    cancelledRef.current = false;
+   747→    const l = langRef.current;
+   748→    rec.lang = l === "kn" ? "kn-IN" : l === "hi" ? "hi-IN" : "en-IN";
+   749→    rec.interimResults = true;
+   750→    rec.continuous = false;
+   751→    rec.onresult = (ev) => {
+   752→      let finalText = "";
+   753→      for (let i = 0; i < ev.results.length; i += 1) {
+   754→        const result = ev.results[i];
+   755→        if (!result || !result.isFinal) continue;
+   756→        for (let j = 0; j < result.length; j += 1) {
+   757→          finalText += result[j]?.transcript ?? "";
+   758→        }
+   759→      }
+   760→      finalText = finalText.trim();
+   761→      if (finalText && !cancelledRef.current && aliveRef.current) {
+   762→        sendMessageRef.current(finalText);
+   763→      }
+   764→    };
+   765→    rec.onerror = () => {
+   766→      listeningRef.current = false;
+   767→      setListening(false);
+   768→      if (!cancelledRef.current && aliveRef.current) {
+   769→        toast.error(TXT[langRef.current].micError);
+   770→      }
+   771→    };
+   772→    rec.onend = () => {
+   773→      listeningRef.current = false;
+   774→      setListening(false);
+   775→    };
+   776→    try {
+   777→      rec.start();
+   778→    } catch {
+   779→      recognitionRef.current = null;
+   780→      return false;
+   781→    }
+   782→    listeningRef.current = true;
+   783→    setListening(true);
+   784→    return true;
+   785→  }
+   786→
+   787→  async function startRecorder(): Promise<boolean> {
+   788→    if (listeningRef.current) return true;
+   789→    if (
+   790→      typeof navigator === "undefined" ||
+   791→      !navigator.mediaDevices?.getUserMedia
+   792→    ) {
+   793→      return false;
+   794→    }
+   795→    if (typeof window === "undefined" || typeof window.MediaRecorder === "undefined") {
+   796→      return false;
+   797→    }
+   798→    try {
+   799→      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+   800→      const mimeType = window.MediaRecorder.isTypeSupported("audio/webm")
+   801→        ? "audio/webm"
+   802→        : "";
+   803→      const recorder = new MediaRecorder(
+   804→        stream,
+   805→        mimeType ? { mimeType } : undefined
+   806→      );
+   807→      const chunks: Blob[] = [];
+   808→      recorder.ondataavailable = (e: BlobEvent) => {
+   809→        if (e.data && e.data.size > 0) chunks.push(e.data);
+   810→      };
+   811→      recorder.onstop = () => {
+   812→        stream.getTracks().forEach((tr) => tr.stop());
+   813→        if (recorderRef.current === recorder) recorderRef.current = null;
+   814→        streamRef.current = null;
+   815→        if (cancelledRef.current || !aliveRef.current) {
+   816→          listeningRef.current = false;
+   817→          setListening(false);
+   818→          setRecordingState("idle");
+   819→          return;
+   820→        }
+   821→        setRecordingState("processing");
+   822→        (async () => {
+   823→          try {
+   824→            const blob = new Blob(chunks, {
+   825→              type: recorder.mimeType || "audio/webm",
+   826→            });
+   827→            if (blob.size === 0) {
+   828→              toast.error(TXT[langRef.current].noSpeech);
+   829→              return;
+   830→            }
+   831→            const audioBase64 = await blobToBase64(blob);
+   832→            const data = await post<{ text: string }>("/api/ai/asr", {
+   833→              audioBase64,
+   834→              mimeType: (recorder.mimeType || "audio/webm").split(";")[0],
+   835→              language: langRef.current,
+   836→            });
+   837→            const heard = typeof data?.text === "string" ? data.text.trim() : "";
+   838→            if (heard) {
+   839→              sendMessageRef.current(heard);
+   840→            } else {
+   841→              toast.error(TXT[langRef.current].noSpeech);
+   842→            }
+   843→          } catch (err) {
+   844→            if (err instanceof ApiError && err.status === 400) {
+   845→              toast.error(TXT[langRef.current].noSpeech);
+   846→            } else {
+   847→              toast.error(TXT[langRef.current].micError);
+   848→            }
+   849→          } finally {
+   850→            setRecordingState("idle");
+   851→          }
+   852→        })();
+   853→      };
+   854→      recorderRef.current = recorder;
+   855→      streamRef.current = stream;
+   856→      cancelledRef.current = false;
+   857→      recorder.start();
+   858→      listeningRef.current = true;
+   859→      setListening(true);
+   860→      setRecordingState("recording");
+   861→      return true;
+   862→    } catch {
+   863→      toast.error(TXT[langRef.current].micDenied);
+   864→      return false;
+   865→    }
+   866→  }
+   867→
+   868→  function stopListening(sendResult: boolean) {
+   869→    if (!sendResult) cancelledRef.current = true; // discard transcript
+   870→    listeningRef.current = false;
+   871→    setListening(false);
+   872→    const rec = recognitionRef.current;
+   873→    if (rec) {
+   874→      recognitionRef.current = null;
+   875→      try {
+   876→        rec.stop();
+   877→      } catch {
+   878→        try {
+   879→          rec.abort();
+   880→        } catch {
+   881→          // noop
+   882→        }
+   883→      }
+   884→    }
+   885→    const recorder = recorderRef.current;
+   886→    if (recorder && recorder.state !== "inactive") {
+   887→      try {
+   888→        recorder.stop();
+   889→      } catch {
+   890→        // noop
+   891→      }
+   892→    }
+   893→  }
+   894→
+   895→  function onMicClick() {
+   896→    if (pendingRef.current) return;
+   897→    if (listeningRef.current) {
+   898→      stopListening(true); // stop and send what was heard
+   899→      return;
+   900→    }
+   901→    if (getRecognitionCtor() && startSpeechRecognition()) return;
+   902→    void startRecorder(); // Tier 2 fallback
+   903→  }
+   904→
+   905→  /* ---------------------------------------------------------------- */
+   906→  /* Composer                                                          */
+   907→  /* ---------------------------------------------------------------- */
+   908→
+   909→  function submitInput() {
+   910→    const text = input.trim();
+   911→    if (!text || pending) return;
+   912→    void sendMessage(text);
+   913→  }
+   914→
+   915→  function onSubmit(e: FormEvent) {
+   916→    e.preventDefault();
+   917→    submitInput();
+   918→  }
+   919→
+   920→  const canSend = input.trim().length > 0 && !pending;
+   921→  const micDisabled =
+   922→    pending || micMode === null || recordingState === "processing";
+   923→
+   924→  return (
+   925→    <div className="mx-auto flex h-[calc(100vh-8.5rem)] min-h-[480px] w-full max-w-3xl flex-col gap-2">
+   926→      {/* header row */}
+   927→      <div className="flex items-center justify-between gap-2">
+   928→        <div className="flex min-w-0 items-center gap-2.5">
+   929→          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
+   930→            <Leaf className="h-4 w-4 text-primary" aria-hidden />
+   931→          </div>
+   932→          <div className="min-w-0">
+   933→            <p className="truncate text-sm font-semibold leading-tight">
+   934→              {s.title}
+   935→            </p>
+   936→            <p className="truncate text-xs leading-tight text-muted-foreground">
+   937→              {s.subtitle}
+   938→            </p>
+   939→          </div>
+   940→        </div>
+   941→        <div className="flex shrink-0 items-center gap-1">
+   942→          <Button
+   943→            variant="ghost"
+   944→            size="icon"
+   945→            className="rounded-full"
+   946→            onClick={toggleTts}
+   947→            aria-label={s.ttsAria}
+   948→            aria-pressed={ttsEnabled}
+   949→          >
+   950→            {ttsEnabled ? (
+   951→              <Volume2 className="h-5 w-5" aria-hidden />
+   952→            ) : (
+   953→              <VolumeX className="h-5 w-5" aria-hidden />
+   954→            )}
+   955→          </Button>
+   956→          <AlertDialog>
+   957→            <AlertDialogTrigger asChild>
+   958→              <Button
+   959→                variant="ghost"
+   960→                size="icon"
+   961→                className="rounded-full"
+   962→                disabled={pending}
+   963→                aria-label={s.clearAria}
+   964→              >
+   965→                <Trash2 className="h-5 w-5" aria-hidden />
+   966→              </Button>
+   967→            </AlertDialogTrigger>
+   968→            <AlertDialogContent>
+   969→              <AlertDialogHeader>
+   970→                <AlertDialogTitle>{s.clearTitle}</AlertDialogTitle>
+   971→                <AlertDialogDescription>{s.clearDesc}</AlertDialogDescription>
+   972→              </AlertDialogHeader>
+   973→              <AlertDialogFooter>
+   974→                <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+   975→                <AlertDialogAction
+   976→                  onClick={() => {
+   977→                    void clearHistory();
+   978→                  }}
+   979→                >
+   980→                  {s.clearAction}
+   981→                </AlertDialogAction>
+   982→              </AlertDialogFooter>
+   983→            </AlertDialogContent>
+   984→          </AlertDialog>
+   985→        </div>
+   986→      </div>
+   987→
+   988→      {/* guest note */}
+   989→      {!user && (
+   990→        <div className="flex items-center gap-2 rounded-xl border border-dashed bg-muted/40 px-3 py-2">
+   991→          <Info className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+   992→          <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
+   993→            {s.loginNote}
+   994→          </p>
+   995→          <Button
+   996→            size="sm"
+   997→            variant="outline"
+   998→            className="h-8 shrink-0"
+   999→            onClick={() => setView("profile")}
+  1000→          >
+  1001→            {t("login")}
+  1002→          </Button>
+  1003→        </div>
+  1004→      )}
+  1005→
+  1006→      {/* messages */}
+  1007→      <div
+  1008→        ref={scrollRef}
+  1009→        className="min-h-0 flex-1 space-y-3 overflow-y-auto py-1 pr-1"
+  1010→        role="log"
+  1011→        aria-label={s.logLabel}
+  1012→      >
+  1013→        {messages.map((m) => (
+  1014→          <MessageRow
+  1015→            key={m.id}
+  1016→            msg={m}
+  1017→            lang={lang}
+  1018→            typingLabel={s.thinking}
+  1019→            retryLabel={t("retry")}
+  1020→            onRetry={retryMessage}
+  1021→          />
+  1022→        ))}
+  1023→      </div>
+  1024→
+  1025→      {/* listening / transcribing pill with cancel */}
+  1026→      {listening || recordingState === "processing" ? (
+  1027→        <div
+  1028→          className="flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1.5 text-sm"
+  1029→          role="status"
+  1030→        >
+  1031→          {recordingState === "processing" ? (
+  1032→            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden />
+  1033→          ) : (
+  1034→            <span className="relative flex h-3 w-3 shrink-0">
+  1035→              <span
+  1036→                className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive/60"
+  1037→                aria-hidden
+  1038→              />
+  1039→              <span
+  1040→                className="relative inline-flex h-3 w-3 rounded-full bg-destructive"
+  1041→                aria-hidden
+  1042→              />
+  1043→            </span>
+  1044→          )}
+  1045→          <span className="min-w-0 flex-1 truncate">
+  1046→            {recordingState === "processing" ? s.transcribing : s.listening}
+  1047→          </span>
+  1048→          {recordingState !== "processing" && (
+  1049→            <button
+  1050→              type="button"
+  1051→              onClick={() => stopListening(false)}
+  1052→              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent"
+  1053→              aria-label={s.cancelAria}
+  1054→            >
+  1055→              <X className="h-4 w-4" aria-hidden />
+  1056→            </button>
+  1057→          )}
+  1058→        </div>
+  1059→      ) : null}
+  1060→
+  1061→      {/* quick chips */}
+  1062→      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  1063→        {s.chips.map((chip) => (
+  1064→          <button
+  1065→            key={chip}
+  1066→            type="button"
+  1067→            disabled={pending}
+  1068→            onClick={() => void sendMessage(chip)}
+  1069→            className="shrink-0 whitespace-nowrap rounded-full border bg-background px-3.5 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+  1070→          >
+  1071→            {chip}
+  1072→          </button>
+  1073→        ))}
+  1074→      </div>
+  1075→
+  1076→      {/* composer */}
+  1077→      <form onSubmit={onSubmit} className="flex items-end gap-2">
+  1078→        <Input
+  1079→          value={input}
+  1080→          onChange={(e) => setInput(e.target.value)}
+  1081→          onKeyDown={(e) => {
+  1082→            if (e.key === "Enter" && !e.shiftKey) {
+  1083→              e.preventDefault();
+  1084→              submitInput();
+  1085→            }
+  1086→          }}
+  1087→          placeholder={s.placeholder}
+  1088→          aria-label={s.placeholder}
+  1089→          disabled={pending}
+  1090→          className="min-h-11 flex-1 rounded-full px-4 text-base"
+  1091→        />
+  1092→        <Button
+  1093→          type="button"
+  1094→          onClick={onMicClick}
+  1095→          disabled={micDisabled}
+  1096→          aria-label={listening ? s.stopAria : s.speakAria}
+  1097→          className={cn(
+  1098→            "relative h-12 w-12 shrink-0 isolate overflow-visible rounded-full",
+  1099→            listening && "bg-destructive text-white hover:bg-destructive/90"
+  1100→          )}
+  1101→        >
+  1102→          {listening && (
+  1103→            <span
+  1104→              className="absolute inset-0 -z-10 animate-ping rounded-full bg-destructive/40"
+  1105→              aria-hidden
+  1106→            />
+  1107→          )}
+  1108→          {recordingState === "processing" ? (
+  1109→            <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+  1110→          ) : listening ? (
+  1111→            <Square className="h-5 w-5" aria-hidden />
+  1112→          ) : (
+  1113→            <Mic className="h-5 w-5" aria-hidden />
+  1114→          )}
+  1115→        </Button>
+  1116→        <Button
+  1117→          type="submit"
+  1118→          disabled={!canSend}
+  1119→          aria-label={s.sendAria}
+  1120→          className="h-12 w-12 shrink-0 rounded-full"
+  1121→        >
+  1122→          <Send className="h-5 w-5" aria-hidden />
+  1123→        </Button>
+  1124→      </form>
+  1125→
+  1126→      {/* mic unavailable hint */}
+  1127→      {micMode === null && (
+  1128→        <p className="px-1 text-xs text-muted-foreground">{s.micHint}</p>
+  1129→      )}
+  1130→    </div>
+  1131→  );
+  1132→}
+  1133→
