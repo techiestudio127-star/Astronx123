@@ -106,7 +106,7 @@ Everything the farmer sees is either **real recorded data** or a **clearly-label
 |---|---|
 | Framework | **Next.js 16** (App Router, Route Handlers, Instrumentation API) |
 | Language | **TypeScript 5** (strict) |
-| UI | **Tailwind CSS 4** + **shadcn/ui** (New York) + **Radix UI** primitives + **Lucide** icons |
+| UI | **Tailwind CSS 4** + **shadcn/ui** (New York) + **Radix UI** primitives + **Lucide** icons + **HTML** |
 | Animation | **Framer Motion** |
 | Database | **SQLite** via **Prisma ORM 6** |
 | Client state | **Zustand** |
