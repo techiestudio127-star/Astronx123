@@ -99,7 +99,7 @@ const EMPTY_FORM: CropForm = {
 /* ------------------------------ trilingual text ------------------------------ */
 
 const en = {
-  intro: "Tell us about your land - AI suggests the best 3 crops",
+  intro: "Tell us about your land - AI suggests the best 5 crops",
   formTitle: "Your land details",
   district: "District",
   chooseDistrict: "Choose district",
@@ -130,7 +130,7 @@ const en = {
   errPh: "Soil pH must be between 3 and 11",
   errTitle: "Could not get advice",
   errNet: "Something went wrong. Check your internet and try again.",
-  resultTitle: "Top 3 crops for you",
+  resultTitle: "Top 5 crops for you",
   resultSub: "Ranked by suitability for your land and budget",
   suit: "Suitability",
   duration: "Duration",
@@ -156,7 +156,7 @@ const en = {
 };
 
 const kn: typeof en = {
-  intro: "ನಿಮ್ಮ ಭೂಮಿಯ ವಿವರ ತಿಳಿಸಿ - AI ಅತ್ಯುತ್ತಮ 3 ಬೆಳೆಗಳನ್ನು ಸೂಚಿಸುತ್ತದೆ",
+  intro: "ನಿಮ್ಮ ಭೂಮಿಯ ವಿವರ ತಿಳಿಸಿ - AI ಅತ್ಯುತ್ತಮ 5 ಬೆಳೆಗಳನ್ನು ಸೂಚಿಸುತ್ತದೆ",
   formTitle: "ನಿಮ್ಮ ಭೂಮಿಯ ವಿವರ",
   district: "ಜಿಲ್ಲೆ",
   chooseDistrict: "ಜಿಲ್ಲೆ ಆಯ್ಕೆ ಮಾಡಿ",
@@ -187,7 +187,7 @@ const kn: typeof en = {
   errPh: "ಮಣ್ಣಿನ pH 3 ರಿಂದ 11 ರ ನಡುವೆ ಇರಬೇಕು",
   errTitle: "ಸಲಹೆ ಪಡೆಯಲಾಗಲಿಲ್ಲ",
   errNet: "ಏನೋ ತಪ್ಪಾಗಿದೆ. ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮರುಪ್ರಯತ್ನಿಸಿ.",
-  resultTitle: "ನಿಮಗಾಗಿ ಅತ್ಯುತ್ತಮ 3 ಬೆಳೆಗಳು",
+  resultTitle: "ನಿಮಗಾಗಿ ಅತ್ಯುತ್ತಮ 5 ಬೆಳೆಗಳು",
   resultSub: "ನಿಮ್ಮ ಭೂಮಿ ಮತ್ತು ಬಜೆಟ್‌ಗೆ ಸೂಕ್ತತೆಯ ಕ್ರಮದಲ್ಲಿ",
   suit: "ಸೂಕ್ತತೆ",
   duration: "ಅವಧಿ",
@@ -213,7 +213,7 @@ const kn: typeof en = {
 };
 
 const hi: typeof en = {
-  intro: "अपनी ज़मीन के बारे में बताएं - AI सबसे अच्छी 3 फसलें सुझाएगा",
+  intro: "अपनी ज़मीन के बारे में बताएं - AI सबसे अच्छी 5 फसलें सुझाएगा",
   formTitle: "आपकी ज़मीन की जानकारी",
   district: "जिला",
   chooseDistrict: "जिला चुनें",
@@ -244,7 +244,7 @@ const hi: typeof en = {
   errPh: "मिट्टी का pH 3 से 11 के बीच होना चाहिए",
   errTitle: "सलाह नहीं मिल सकी",
   errNet: "कुछ गड़बड़ हुई। इंटरनेट जाँचें और फिर कोशिश करें।",
-  resultTitle: "आपके लिए टॉप 3 फसलें",
+  resultTitle: "आपके लिए टॉप 5 फसलें",
   resultSub: "आपकी ज़मीन और बजट के लिए उपयुक्तता के क्रम में",
   suit: "उपयुक्तता",
   duration: "अवधि",

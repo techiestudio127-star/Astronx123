@@ -29,7 +29,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import FarmAnimation from "./farm-animation";
+import SeedToPlantAnimation from "@/components/krishimitra/seed-animation";
 import { LANGUAGES, useI18n, type TKey } from "@/lib/i18n";
 import type { Lang } from "@/lib/stores";
 import { cn } from "@/lib/utils";
@@ -302,7 +302,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
             <div className="rounded-xl bg-primary p-1.5 shadow-sm">
               <Leaf className="h-5 w-5 text-primary-foreground" aria-hidden />
             </div>
-            <span className="text-lg font-bold tracking-tight text-primary">KrishiMitra</span>
+            <span className="text-xl font-bold tracking-tight text-primary">KrishiMitra</span>
             <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground">AI</span>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
@@ -352,7 +352,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
                   <Sparkles className="h-3.5 w-3.5" aria-hidden />
                   {s.badge}
                 </span>
-                <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                <h1 className="text-4xl font-bold leading-[1.15] tracking-tight sm:text-5xl lg:text-6xl">
                   {s.headline}
                 </h1>
                 <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">{s.sub}</p>
@@ -385,10 +385,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.12, ease: "easeOut" }}
               >
-                {/* Animated hero: seed sowing -> rain -> sun -> plant grows */}
-                <div className="overflow-hidden rounded-3xl border border-border/60 shadow-xl">
-                  <FarmAnimation />
-                </div>
+                <SeedToPlantAnimation lang={lang} />
               </motion.div>
             </div>
           </div>
@@ -403,7 +400,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
               viewport={{ once: true }}
               transition={{ duration: 0.4, ease: "easeOut" }}
             >
-              <h2 id="features-title" className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
+              <h2 id="features-title" className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
                 {s.featTitle}
               </h2>
               <p className="mx-auto mt-2 max-w-xl text-center text-sm text-muted-foreground sm:text-base">
@@ -431,7 +428,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
 
         {/* How it works */}
         <section aria-labelledby="how-title" className="mx-auto max-w-6xl px-3 py-14 sm:px-4 sm:py-16">
-          <h2 id="how-title" className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
+          <h2 id="how-title" className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
             {s.howTitle}
           </h2>
           <div className="relative mt-10">
@@ -461,7 +458,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
         {/* Benefits strip */}
         <section aria-labelledby="why-title" className="mx-auto max-w-6xl px-3 pb-14 sm:px-4 sm:pb-16">
           <div className="rounded-3xl border border-primary/10 bg-primary/5 p-5 sm:p-8">
-            <h2 id="why-title" className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 id="why-title" className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
               {s.whyTitle}
             </h2>
             <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

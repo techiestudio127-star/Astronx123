@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import Landing from "./landing";
+import WelcomeSplash from "./welcome-splash";
 import HomeView from "./home-view";
 import FarmView from "./farm-view";
 import AssistantView from "./assistant-view";
@@ -57,23 +58,32 @@ const MAIN_ITEMS: { view: View; icon: React.ElementType; key: "navHome" | "navFa
   { view: "profile", icon: User, key: "navProfile" },
 ];
 
-function isFeature(view: View) {
-  return !MAIN_ITEMS.some((m) => m.view === view);
-}
-
-export function Logo({ size = 36 }: { size?: number }) {
-  return (
-    <div className="flex items-center gap-2">
+export function Logo({ size = 36, onClick }: { size?: number; onClick?: () => void }) {
+  const content = (
+    <>
       <div className="relative rounded-xl bg-primary p-1.5 shadow-sm">
         <Leaf className="h-5 w-5 text-primary-foreground" aria-hidden />
       </div>
       <div className="leading-tight">
-        <span className="font-bold text-primary">KrishiMitra</span>
+        <span className="text-lg font-bold text-primary">KrishiMitra</span>
         <span className="ml-1 rounded bg-accent px-1 text-[10px] font-bold text-accent-foreground">AI</span>
       </div>
       <span className="sr-only">KrishiMitra AI</span>
-    </div>
+    </>
   );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex items-center gap-2 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Go back"
+      >
+        {content}
+      </button>
+    );
+  }
+  return <div className="flex items-center gap-2">{content}</div>;
 }
 
 export function LanguageSwitcher() {
@@ -134,26 +144,34 @@ function OnlineBadge() {
   );
 }
 
-export function AppHeader({ title, showBack = false }: { title?: string; showBack?: boolean }) {
-  const { setView, view } = useAppStore();
+export function AppHeader({ title }: { title?: string }) {
+  const setEntered = useAppStore((s) => s.setEntered);
+  const { t } = useI18n();
+  /** "Go back" -> the landing page interface with the seed animation.
+   *  ONE single control, visible on EVERY view (home included), so there is
+  *  never a second look-alike arrow and never a view without it. */
+  const goBackToLanding = () => {
+    useAppStore.getState().setView("home");
+    setEntered(false);
+  };
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 no-print">
-      <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-3 sm:px-4">
-        {showBack && isFeature(view) ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="touch-target rounded-full"
-            onClick={() => setView("home")}
-            aria-label="Back"
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden />
-          </Button>
-        ) : null}
-        <Logo />
-        {title ? <h1 className="ml-1 hidden truncate text-base font-semibold sm:block">{title}</h1> : null}
-        <div className="ml-auto flex items-center gap-2">
-          <OnlineBadge />
+      <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
+        <Logo size={36} onClick={goBackToLanding} />
+        <Button
+          variant="outline"
+          size="sm"
+          className="touch-target shrink-0 gap-1.5 rounded-full px-3"
+          onClick={goBackToLanding}
+          aria-label={t("goHome")}
+          title={t("goHome")}
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          <span className="hidden md:inline">{t("goHome")}</span>
+        </Button>
+        {title ? <h1 className="ml-1 hidden truncate text-base font-semibold lg:block">{title}</h1> : null}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="hidden sm:block"><OnlineBadge /></div>
           <ThemeToggle />
           <LanguageSwitcher />
         </div>
@@ -290,6 +308,7 @@ function CurrentView() {
 export function AppShell() {
   const { view } = useAppStore();
   const setUser = useAppStore((s) => s.setUser);
+  const setSessionChecked = useAppStore((s) => s.setSessionChecked);
   const setLang = useAppStore((s) => s.setLang);
   const lang = useAppStore((s) => s.lang);
 
@@ -298,17 +317,34 @@ export function AppShell() {
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (cancelled || !data || !data.farmer) return;
+        if (cancelled) return;
+        if (!data || !data.farmer) {
+          // Session is gone (expired cookie, cleared storage) - clear the
+          // stale persisted user so mobile users never see "Could not load
+          // farm details" for a login that no longer exists.
+          setUser(null);
+          return;
+        }
         setUser(data.farmer);
-        if (data.farmer.language && ["kn", "hi", "en"].includes(data.farmer.language)) {
+        // Apply the account language only when the farmer has not explicitly
+        // picked one on this device (their in-app choice must survive reloads).
+        const langTouched = useAppStore.getState().langTouched;
+        if (
+          !langTouched &&
+          data.farmer.language &&
+          ["kn", "hi", "en"].includes(data.farmer.language)
+        ) {
           setLang(data.farmer.language);
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setSessionChecked(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setUser, setSessionChecked]);
 
   const title = VIEW_TITLES[view];
 
@@ -316,7 +352,7 @@ export function AppShell() {
     <div className="flex min-h-screen w-full">
       <Sidebar />
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <AppHeader title={title[lang] ?? title.en} showBack />
+        <AppHeader title={title[lang] ?? title.en} />
         <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
           <CurrentView />
         </main>
@@ -328,5 +364,10 @@ export function AppShell() {
 
 export default function AppRoot() {
   const entered = useAppStore((s) => s.entered);
-  return entered ? <AppShell /> : <Landing onEnter={() => useAppStore.getState().setEntered(true)} />;
+  return (
+    <>
+      <WelcomeSplash />
+      {entered ? <AppShell /> : <Landing onEnter={() => useAppStore.getState().setEntered(true)} />}
+    </>
+  );
 }

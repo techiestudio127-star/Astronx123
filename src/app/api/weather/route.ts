@@ -1,7 +1,17 @@
 /**
  * GET /api/weather?lat=..&lon=..&lang=kn|hi|en
- * Real weather from Open-Meteo (no API key), localized conditions, alerts and
- * farming tips computed server-side. 10-minute module-level cache.
+ *
+ * Multi-provider weather with automatic failover:
+ *   1. Open-Meteo (7-day, precipitation probabilities)
+ *      - treats HTTP-200 `{"error":true,"reason":"..."}` rate-limit bodies as
+ *        failures (this was the bug: a shared daily limit silently produced
+ *        "0°C, Clear sky" payloads)
+ *   2. MET Norway (met.no) locationforecast 2.0 compact - hourly timeseries
+ *      aggregated into daily entries (no API key, UA required)
+ *   3. wttr.in JSON - current + 3-day forecast (no API key)
+ *
+ * Localized conditions, alerts and farming tips are computed server-side.
+ * 10-minute module-level cache keyed by lat/lon/lang/provider.
  */
 import { NextResponse } from "next/server";
 
@@ -202,7 +212,7 @@ const TIP_TEXT: Record<Lang, Record<TipKey, string>> = {
     irrigation: "Soil may dry out soon - plan irrigation within the next 2-3 days.",
     harvest: "Dry days ahead - a good time to harvest, dry and store produce safely.",
     wind: "If wind rises above 25 km/h, give stakes or support to banana and tall crops.",
-    forecast: "Check the 7-day forecast every morning before planning field work.",
+    forecast: "Check the weather forecast every morning before planning field work.",
     storage: "Store harvested produce in a dry, airy place to avoid mould.",
     general: "Check soil moisture with your finger before irrigating.",
   },
@@ -211,10 +221,10 @@ const TIP_TEXT: Record<Lang, Record<TipKey, string>> = {
     drain: "ಮಳೆಯಾಗುವ ಸಾಧ್ಯತೆ ಇದೆ - ಬೇರುಗಳ ಬಳಿ ನೀರು ನಿಲ್ಲದಂತೆ ಹೊಲದ ಚರಂಡಿಗಳನ್ನು ಸ್ವಚ್ಛಗೊಳಿಸಿ.",
     mulch: "ಬಿಸಿಲಿನ ದಿನಗಳು ಬರುತ್ತಿವೆ - ಹುಲ್ಲಿನ ಹಾಸು ಹಾಕಿ ಮತ್ತು ಸಂಜೆ ವೇಳೆ ನೀರು ಹಾಯಿಸಿ.",
     fungal: "ಆರ್ದ್ರ ವಾತಾವರಣದಲ್ಲಿ ಶಿಲೀಂಧ್ರ (ಫಂಗಸ್) ಖತರೆ ಹೆಚ್ಚು. ಎಲೆಗಳಲ್ಲಿ ಕಲೆ ಮತ್ತು ತುಕ್ಕು ಪರಿಶೀಲಿಸಿ.",
-    irrigation: "ಮಣ್ಣು ಬೇಗ ಒಣಗಬಹುದು - ಮುಂದಿನ 2-3 ದಿನದಲ್ಲಿ ನೀರಾವರಿ ಯೋಜಿಸಿ.",
+    irrigation: "ಮಣ್ಣು ಬೇಕ ಒಣಗಬಹುದು - ಮುಂದಿನ 2-3 ದಿನದಲ್ಲಿ ನೀರಾವರಿ ಯೋಜಿಸಿ.",
     harvest: "ಒಣ ದಿನಗಳು ಬರುತ್ತಿವೆ - ಬೆಳೆ ಕೊಯ್ದು, ಒಣಗಿಸಿ ಸುರಕ್ಷಿತವಾಗಿ ಶೇಖರಿಸಲು ಉತ್ತಮ ಸಮಯ.",
     wind: "ಗಾಳಿ 25 ಕಿಮೀ/ಗಂ ಮೀರಿದರೆ ಎತ್ತರದ ಬೆಳೆಗಳಿಗೆ ಗೂಟ ಅಥವಾ ಆಧಾರ ಕೊಡಿ.",
-    forecast: "ಹೊಲದ ಕೆಲಸ ಯೋಜಿಸುವ ಮೊದಲು ಪ್ರತಿ ಬೆಳಗ್ಗೆ 7 ದಿನದ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ ನೋಡಿ.",
+    forecast: "ಹೊಲದ ಕೆಲಸ ಯೋಜಿಸುವ ಮೊದಲು ಪ್ರತಿ ಬೆಳಗ್ಗೆ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ ನೋಡಿ.",
     storage: "ಕೊಯ್ದ ಬೆಳೆಯನ್ನು ಒಣ ಮತ್ತು ಗಾಳಿ ಇರುವ ಸ್ಥಳದಲ್ಲಿ ಶೇಖರಿಸಿ.",
     general: "ನೀರು ಹಾಯಿಸುವ ಮೊದಲು ಬೆರಳಿನಿಂದ ಮಣ್ಣಿನ ತೇವಾಂಶ ಪರಿಶೀಲಿಸಿ.",
   },
@@ -226,7 +236,7 @@ const TIP_TEXT: Record<Lang, Record<TipKey, string>> = {
     irrigation: "मिट्टी जल्दी सूख सकती है - अगले 2-3 दिन में सिंचाई की योजना बनाएँ।",
     harvest: "सूखे दिन आ रहे हैं - फसल काटने, सुखाने और भंडारण के लिए अच्छा समय।",
     wind: "हवा 25 किमी/घंटा से ऊपर जाए तो केले और लंबी फसलों को सहारा दें।",
-    forecast: "खेत का काम योजना बनाने से पहले हर सुबह 7 दिन का मौसम पूर्वानुमान देखें।",
+    forecast: "खेत का काम योजना बनाने से पहले हर सुबह मौसम पूर्वानुमान देखें।",
     storage: "कटी फसल को सूखी, हवादार जगह पर रखें ताकि फफूंद न लगे।",
     general: "सिंचाई से पहले उँगली से मिट्टी की नमी जाँच लें।",
   },
@@ -248,17 +258,25 @@ interface DailyEntry {
   conditionIcon: string;
 }
 
+interface CurrentEntry {
+  temp: number;
+  feelsLike: number;
+  humidity: number;
+  windSpeed: number;
+  rainChance: number;
+  condition: string;
+  conditionIcon: string;
+  isDay: boolean;
+}
+
+interface ProviderResult {
+  current: CurrentEntry;
+  daily: DailyEntry[];
+  source: string;
+}
+
 interface WeatherPayload {
-  current: {
-    temp: number;
-    feelsLike: number;
-    humidity: number;
-    windSpeed: number;
-    rainChance: number;
-    condition: string;
-    conditionIcon: string;
-    isDay: boolean;
-  };
+  current: CurrentEntry;
   daily: DailyEntry[];
   alerts: WeatherAlert[];
   farmingTips: string[];
@@ -266,7 +284,11 @@ interface WeatherPayload {
   fetchedAt: string;
 }
 
+/* ------------------------------- open-meteo ------------------------------- */
+
 interface OpenMeteoResponse {
+  error?: boolean;
+  reason?: string;
   current?: {
     temperature_2m?: number;
     relative_humidity_2m?: number;
@@ -286,10 +308,7 @@ interface OpenMeteoResponse {
   };
 }
 
-const CACHE_TTL_MS = 10 * 60 * 1000;
-const cache = new Map<string, { data: WeatherPayload; ts: number }>();
-
-function condKeyFor(code: number): CondKey {
+function condKeyForOpenMeteo(code: number): CondKey {
   if (code <= 1) return "clear";
   if (code === 2) return "partly";
   if (code === 3) return "cloudy";
@@ -302,17 +321,356 @@ function condKeyFor(code: number): CondKey {
   return "cloudy";
 }
 
-function iconFor(code: number, isDay: boolean): string {
-  if (code === 0) return isDay ? "sun" : "moon";
-  if (code === 1 || code === 2) return isDay ? "cloud-sun" : "cloud-moon";
-  if (code === 3) return "cloud";
-  if (code === 45 || code === 48) return "cloud-fog";
-  if ((code >= 51 && code <= 57) || code === 61) return "cloud-drizzle";
-  if (code === 63 || code === 65 || code === 82) return "cloud-rain-wind";
-  if ((code >= 80 && code <= 81) || code === 66 || code === 67) return "cloud-rain";
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snowflake";
-  if (code >= 95 && code <= 99) return "cloud-lightning";
-  return "cloud";
+async function fetchOpenMeteo(lat: number, lon: number, lang: Lang): Promise<ProviderResult> {
+  const api = new URL("https://api.open-meteo.com/v1/forecast");
+  api.searchParams.set("latitude", String(lat));
+  api.searchParams.set("longitude", String(lon));
+  api.searchParams.set(
+    "current",
+    "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m"
+  );
+  api.searchParams.set(
+    "daily",
+    "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum"
+  );
+  api.searchParams.set("timezone", "auto");
+  api.searchParams.set("forecast_days", "7");
+
+  const res = await fetch(api, { signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error(`open-meteo_status_${res.status}`);
+  const j = (await res.json()) as OpenMeteoResponse;
+
+  // CRITICAL FIX: Open-Meteo returns HTTP 200 with {"error":true,...} when the
+  // shared daily limit is exceeded. Previously this produced a fake 0°C payload.
+  if (j.error) throw new Error(`open-meteo_rate_limited: ${j.reason ?? "unknown"}`);
+
+  const cur = j.current ?? {};
+  const dl = j.daily ?? {};
+  const times = dl.time ?? [];
+  const codes = dl.weather_code ?? [];
+  const tMax = dl.temperature_2m_max ?? [];
+  const tMin = dl.temperature_2m_min ?? [];
+  const pProb = dl.precipitation_probability_max ?? [];
+  const pSum = dl.precipitation_sum ?? [];
+
+  if (times.length === 0 || typeof cur.temperature_2m !== "number") {
+    throw new Error("open-meteo_empty_payload");
+  }
+
+  const currentCode = Math.round(cur.weather_code ?? 0);
+  const currentIsDay = (cur.is_day ?? 1) === 1;
+  const temp = Math.round(cur.temperature_2m);
+  const humidity = Math.round(cur.relative_humidity_2m ?? 0);
+  const windSpeed = Math.round(cur.wind_speed_10m ?? 0);
+
+  const daily: DailyEntry[] = [];
+  for (let i = 0; i < 7 && i < times.length; i++) {
+    const code = Math.round(codes[i] ?? 0);
+    const condKey = condKeyForOpenMeteo(code);
+    daily.push({
+      date: times[i],
+      minTemp: Math.round(tMin[i] ?? 0),
+      maxTemp: Math.round(tMax[i] ?? 0),
+      rainChance: Math.round(pProb[i] ?? 0),
+      rainSum: Math.round(pSum[i] ?? 0),
+      condition: CONDITION_TEXT[lang][condKey],
+      conditionIcon: iconFromCond(condKey, true),
+    });
+  }
+
+  const currentCondKey = condKeyForOpenMeteo(currentCode);
+  return {
+    current: {
+      temp,
+      feelsLike: Math.round(cur.apparent_temperature ?? temp),
+      humidity,
+      windSpeed,
+      rainChance: daily[0]?.rainChance ?? 0,
+      condition: CONDITION_TEXT[lang][currentCondKey],
+      conditionIcon: iconFromCond(currentCondKey, currentIsDay),
+      isDay: currentIsDay,
+    },
+    daily,
+    source: "Open-Meteo",
+  };
+}
+
+/* --------------------------------- met.no --------------------------------- */
+
+interface MetNoResponse {
+  properties?: {
+    timeseries?: Array<{
+      time?: string;
+      data?: {
+        instant?: {
+          details?: {
+            air_temperature?: number;
+            relative_humidity?: number;
+            wind_speed?: number; // m/s
+            cloud_area_fraction?: number;
+          };
+        };
+        next_1_hours?: {
+          summary?: { symbol_code?: string };
+          details?: { precipitation_amount?: number };
+        };
+        next_6_hours?: {
+          summary?: { symbol_code?: string };
+          details?: { precipitation_amount?: number };
+        };
+        next_12_hours?: {
+          summary?: { symbol_code?: string };
+        };
+      };
+    }>;
+  };
+}
+
+function condKeyForMetNoSymbol(symbol: string | undefined): CondKey {
+  const s = (symbol ?? "").toLowerCase();
+  if (!s) return "cloudy";
+  if (s.includes("thunder")) return "thunder";
+  if (s.includes("heavyrain")) return "heavyRain";
+  if (s.includes("rainshowersandthunder")) return "thunder";
+  if (s.includes("rainshowers") || s.includes("rainshowersday") || s.includes("rainshowersnight")) return "rain";
+  if (s.includes("sleetshowers")) return "rain";
+  if (s.includes("drizzle")) return "drizzle";
+  if (s.includes("rain") || s.includes("sleet")) return "rain";
+  if (s.includes("snow") || s.includes("snowshowers")) return "snow";
+  if (s.includes("fog")) return "fog";
+  if (s.includes("partlycloudy")) return "partly";
+  if (s.includes("cloudy")) return "cloudy";
+  if (s.includes("fair")) return "partly";
+  if (s.includes("clearsky")) return "clear";
+  return "cloudy";
+}
+
+/** Aggregate the met.no hourly timeseries into daily entries (IST dates). */
+function aggregateMetNo(j: MetNoResponse, lang: Lang): ProviderResult {
+  const series = j.properties?.timeseries ?? [];
+  if (series.length === 0) throw new Error("metno_empty_payload");
+
+  // IST is UTC+5:30 - group forecast hours into IST calendar days.
+  const byDay = new Map<
+    string,
+    { mins: number[]; maxs: number[]; hum: number[]; windMax: number; rainMm: number; wetHours: number; totalHours: number; syms: CondKey[]; dayTempNoon: number }
+  >();
+
+  for (const point of series) {
+    if (!point.time || !point.data) continue;
+    const t = new Date(point.time);
+    if (Number.isNaN(t.getTime())) continue;
+    const ist = new Date(t.getTime() + 5.5 * 3600 * 1000);
+    const dayKey = ist.toISOString().slice(0, 10);
+    const hourIst = ist.getUTCHours();
+
+    const det = point.data.instant?.details ?? {};
+    const temp = det.air_temperature;
+    if (typeof temp !== "number") continue;
+
+    const bucket =
+      byDay.get(dayKey) ??
+      { mins: [], maxs: [], hum: [], windMax: 0, rainMm: 0, wetHours: 0, totalHours: 0, syms: [], dayTempNoon: NaN };
+    bucket.mins.push(temp);
+    bucket.maxs.push(temp);
+    if (typeof det.relative_humidity === "number") bucket.hum.push(det.relative_humidity);
+    if (typeof det.wind_speed === "number") bucket.windMax = Math.max(bucket.windMax, det.wind_speed);
+
+    const n1 = point.data.next_1_hours;
+    const n6 = point.data.next_6_hours;
+    const mm1 = n1?.details?.precipitation_amount;
+    const mm6 = n6?.details?.precipitation_amount;
+    const mm = typeof mm1 === "number" ? mm1 : typeof mm6 === "number" ? mm6 / 6 : 0;
+    bucket.rainMm += mm;
+    bucket.totalHours += 1;
+    if (mm >= 0.2) bucket.wetHours += 1;
+
+    const sym = n1?.summary?.symbol_code ?? n6?.summary?.symbol_code ?? point.data.next_12_hours?.summary?.symbol_code;
+    if (sym) bucket.syms.push(condKeyForMetNoSymbol(sym));
+    if (hourIst >= 12 && hourIst <= 15) bucket.dayTempNoon = temp;
+
+    byDay.set(dayKey, bucket);
+  }
+
+  const days = Array.from(byDay.entries())
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .slice(0, 7);
+
+  const daily: DailyEntry[] = days.map(([date, b]) => {
+    const condCounts = new Map<CondKey, number>();
+    for (const c of b.syms) condCounts.set(c, (condCounts.get(c) ?? 0) + 1);
+    const dominant = [...condCounts.entries()].sort((a, c) => c[1] - a[1])[0]?.[0] ?? "cloudy";
+    return {
+      date,
+      minTemp: Math.round(Math.min(...b.mins)),
+      maxTemp: Math.round(Math.max(...b.maxs)),
+      rainChance: Math.min(95, Math.round((b.wetHours / Math.max(1, b.totalHours)) * 100)),
+      rainSum: Math.round(b.rainMm),
+      condition: CONDITION_TEXT[lang][dominant],
+      conditionIcon: iconFromCond(dominant, true),
+    };
+  });
+
+  // current conditions from the first (now) point
+  const nowPoint = series[0];
+  const det = nowPoint?.data?.instant?.details ?? {};
+  const temp = Math.round(det.air_temperature ?? daily[0]?.maxTemp ?? 0);
+  const humidity = Math.round(det.relative_humidity ?? 0);
+  const windKmh = Math.round((det.wind_speed ?? 0) * 3.6);
+  const symbol =
+    nowPoint?.data?.next_1_hours?.summary?.symbol_code ??
+    nowPoint?.data?.next_6_hours?.summary?.symbol_code ??
+    nowPoint?.data?.next_12_hours?.summary?.symbol_code;
+  const condKey = condKeyForMetNoSymbol(symbol);
+  const isDay = (() => {
+    const hourUtc = new Date(nowPoint?.time ?? Date.now()).getUTCHours();
+    return hourUtc >= 3 && hourUtc <= 15; // rough daylight for IST
+  })();
+
+  return {
+    current: {
+      temp,
+      feelsLike: temp, // met.no compact has no apparent temperature; use temp
+      humidity,
+      windSpeed: windKmh,
+      rainChance: daily[0]?.rainChance ?? 0,
+      condition: CONDITION_TEXT[lang][condKey],
+      conditionIcon: iconFromCond(condKey, isDay),
+      isDay,
+    },
+    daily,
+    source: "MET Norway",
+  };
+}
+
+async function fetchMetNo(lat: number, lon: number, lang: Lang): Promise<ProviderResult> {
+  const api = new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact");
+  api.searchParams.set("lat", String(lat));
+  api.searchParams.set("lon", String(lon));
+  const res = await fetch(api, {
+    signal: AbortSignal.timeout(6000),
+    headers: {
+      "User-Agent": "KrishiMitraApp/1.0 (farming assistant; contact: support@krishimitra.app)",
+      Accept: "application/json",
+    },
+  });
+  if (!res.ok) throw new Error(`metno_status_${res.status}`);
+  const j = (await res.json()) as MetNoResponse;
+  return aggregateMetNo(j, lang);
+}
+
+/* --------------------------------- wttr.in -------------------------------- */
+
+interface WttrResponse {
+  current_condition?: Array<{
+    temp_C?: string;
+    FeelsLikeC?: string;
+    humidity?: string;
+    windspeedKmph?: string;
+    weatherCode?: string;
+    cloudcover?: string;
+  }>;
+  weather?: Array<{
+    date?: string;
+    mintempC?: string;
+    maxtempC?: string;
+    hourly?: Array<{
+      chanceofrain?: string;
+      weatherCode?: string;
+      time?: string;
+      precipMM?: string; // mm of precipitation for this 3-hour block
+    }>;
+  }>;
+}
+
+function condKeyForWwo(code: number): CondKey {
+  if (code === 113) return "clear";
+  if (code === 116) return "partly";
+  if (code === 119 || code === 122) return "cloudy";
+  if ([143, 248, 260].includes(code)) return "fog";
+  if ([200, 386, 389].includes(code)) return "thunder";
+  if ([179, 182, 185, 227, 230, 320, 325, 338, 368, 371, 374, 377].includes(code)) return "snow";
+  if ([299, 302, 305, 307, 308, 356, 359, 365].includes(code)) return "heavyRain";
+  if ([176, 263, 266, 293, 350, 353, 362, 363].includes(code)) return "drizzle";
+  if ([266, 296, 353].includes(code)) return "drizzle";
+  if ([296, 299, 301, 359, 360, 362, 363, 365].includes(code)) return "rain";
+  return "rain";
+}
+
+async function fetchWttr(lat: number, lon: number, lang: Lang): Promise<ProviderResult> {
+  const api = new URL(`https://wttr.in/${lat},${lon}`);
+  api.searchParams.set("format", "j1");
+  const res = await fetch(api, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`wttr_status_${res.status}`);
+  const j = (await res.json()) as WttrResponse;
+
+  const cur = j.current_condition?.[0];
+  const days = (j.weather ?? []).slice(0, 7);
+  if (!cur || days.length === 0) throw new Error("wttr_empty_payload");
+
+  const daily: DailyEntry[] = days.map((d) => {
+    const hourly = d.hourly ?? [];
+    const rainChance = hourly.reduce((m, h) => Math.max(m, Number(h.chanceofrain ?? 0)), 0);
+    const code = Number(hourly[Math.floor(hourly.length / 2)]?.weatherCode ?? cur.weatherCode ?? 116);
+    const condKey = condKeyForWwo(code);
+    // real daily precipitation: sum the per-3-hour-block amounts (mm)
+    const rainSum = hourly.reduce((s, h) => s + (Number(h.precipMM) || 0), 0);
+    return {
+      date: String(d.date ?? ""),
+      minTemp: Math.round(Number(d.mintempC ?? 0)),
+      maxTemp: Math.round(Number(d.maxtempC ?? 0)),
+      rainChance: Math.min(95, Math.round(rainChance)),
+      rainSum,
+      condition: CONDITION_TEXT[lang][condKey],
+      conditionIcon: iconFromCond(condKey, true),
+    };
+  });
+
+  const condKey = condKeyForWwo(Number(cur.weatherCode ?? 116));
+  const hourUtcIst = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(new Date()));
+  const isDay = hourUtcIst >= 6 && hourUtcIst <= 18;
+
+  return {
+    current: {
+      temp: Math.round(Number(cur.temp_C ?? 0)),
+      feelsLike: Math.round(Number(cur.FeelsLikeC ?? cur.temp_C ?? 0)),
+      humidity: Math.round(Number(cur.humidity ?? 0)),
+      windSpeed: Math.round(Number(cur.windspeedKmph ?? 0)),
+      rainChance: daily[0]?.rainChance ?? 0,
+      condition: CONDITION_TEXT[lang][condKey],
+      conditionIcon: iconFromCond(condKey, isDay),
+      isDay,
+    },
+    daily,
+    source: "wttr.in",
+  };
+}
+
+/* ------------------------------ shared helpers ----------------------------- */
+
+function iconFromCond(cond: CondKey, isDay: boolean): string {
+  switch (cond) {
+    case "clear":
+      return isDay ? "sun" : "moon";
+    case "partly":
+      return isDay ? "cloud-sun" : "cloud-moon";
+    case "cloudy":
+      return "cloud";
+    case "fog":
+      return "cloud-fog";
+    case "drizzle":
+      return "cloud-drizzle";
+    case "rain":
+      return "cloud-rain";
+    case "heavyRain":
+      return "cloud-rain-wind";
+    case "snow":
+      return "snowflake";
+    case "thunder":
+      return "cloud-lightning";
+    default:
+      return "cloud";
+  }
 }
 
 function fill(template: string, params: Record<string, string>): string {
@@ -321,12 +679,7 @@ function fill(template: string, params: Record<string, string>): string {
   );
 }
 
-function buildAlerts(
-  lang: Lang,
-  humidity: number,
-  windSpeed: number,
-  daily: DailyEntry[]
-): WeatherAlert[] {
+function buildAlerts(lang: Lang, humidity: number, windSpeed: number, daily: DailyEntry[]): WeatherAlert[] {
   const A = ALERT_TEXT[lang];
   const out: WeatherAlert[] = [];
 
@@ -335,14 +688,16 @@ function buildAlerts(
     out.push({ ...A.spray, message: fill(A.spray.message, { p: String(next2) }) });
   }
 
-  const heavy = daily.find(d => d.rainSum >= 50);
+  const heavy = daily.find(d => d.rainSum >= 50 || d.rainChance >= 85);
   if (heavy) {
+    // Only quote a mm figure when the provider actually supplied one -
+    // never fabricate an amount when the trigger was the rain chance.
+    const mm = Math.round(heavy.rainSum);
     out.push({
       ...A.heavyRain,
-      message: fill(A.heavyRain.message, {
-        date: heavy.date,
-        mm: String(Math.round(heavy.rainSum)),
-      }),
+      message: mm >= 10
+        ? fill(A.heavyRain.message, { date: heavy.date, mm: String(mm) })
+        : fill(A.heavyRain.message, { date: heavy.date, mm: `${heavy.rainChance}%` }),
     });
   }
 
@@ -354,7 +709,7 @@ function buildAlerts(
     daily[0].rainChance < 30 &&
     daily[1].rainChance < 30 &&
     daily[2].rainChance < 30;
-  if (dry3 && humidity < 45) {
+  if (dry3 && humidity < 55) {
     out.push({ ...A.irrigation, message: fill(A.irrigation.message, { h: String(humidity) }) });
   }
 
@@ -376,12 +731,7 @@ function buildAlerts(
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }
 
-function buildTips(
-  lang: Lang,
-  humidity: number,
-  windSpeed: number,
-  daily: DailyEntry[]
-): string[] {
+function buildTips(lang: Lang, humidity: number, windSpeed: number, daily: DailyEntry[]): string[] {
   const T = TIP_TEXT[lang];
   const picked: string[] = [];
 
@@ -407,56 +757,19 @@ function buildTips(
   return picked.slice(0, 5);
 }
 
-function buildPayload(j: OpenMeteoResponse, lang: Lang): WeatherPayload {
-  const cur = j.current ?? {};
-  const dl = j.daily ?? {};
-  const times = dl.time ?? [];
-  const codes = dl.weather_code ?? [];
-  const tMax = dl.temperature_2m_max ?? [];
-  const tMin = dl.temperature_2m_min ?? [];
-  const pProb = dl.precipitation_probability_max ?? [];
-  const pSum = dl.precipitation_sum ?? [];
-
-  const currentCode = Math.round(cur.weather_code ?? 0);
-  const currentIsDay = (cur.is_day ?? 1) === 1;
-  const temp = Math.round(cur.temperature_2m ?? 0);
-  const humidity = Math.round(cur.relative_humidity_2m ?? 0);
-  const windSpeed = Math.round(cur.wind_speed_10m ?? 0);
-
-  const daily: DailyEntry[] = [];
-  for (let i = 0; i < 7 && i < times.length; i++) {
-    const code = Math.round(codes[i] ?? 0);
-    const condKey = condKeyFor(code);
-    daily.push({
-      date: times[i],
-      minTemp: Math.round(tMin[i] ?? 0),
-      maxTemp: Math.round(tMax[i] ?? 0),
-      rainChance: Math.round(pProb[i] ?? 0),
-      rainSum: Math.round(pSum[i] ?? 0),
-      condition: CONDITION_TEXT[lang][condKey],
-      conditionIcon: iconFor(code, true),
-    });
-  }
-
-  const currentCondKey = condKeyFor(currentCode);
+function buildPayload(provider: ProviderResult, lang: Lang): WeatherPayload {
   return {
-    current: {
-      temp,
-      feelsLike: Math.round(cur.apparent_temperature ?? temp),
-      humidity,
-      windSpeed,
-      rainChance: daily[0]?.rainChance ?? 0,
-      condition: CONDITION_TEXT[lang][currentCondKey],
-      conditionIcon: iconFor(currentCode, currentIsDay),
-      isDay: currentIsDay,
-    },
-    daily,
-    alerts: buildAlerts(lang, humidity, windSpeed, daily),
-    farmingTips: buildTips(lang, humidity, windSpeed, daily),
-    source: "Open-Meteo",
+    current: provider.current,
+    daily: provider.daily,
+    alerts: buildAlerts(lang, provider.current.humidity, provider.current.windSpeed, provider.daily),
+    farmingTips: buildTips(lang, provider.current.humidity, provider.current.windSpeed, provider.daily),
+    source: provider.source,
     fetchedAt: new Date().toISOString(),
   };
 }
+
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const cache = new Map<string, { data: WeatherPayload; ts: number }>();
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -476,219 +789,31 @@ export async function GET(request: Request) {
   const langRaw = (url.searchParams.get("lang") ?? "en").trim().toLowerCase();
   const lang: Lang = langRaw === "kn" || langRaw === "hi" ? (langRaw as Lang) : "en";
 
-  const cacheKey = `${lat},${lon},${lang}`;
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)},${lang}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
     return NextResponse.json(hit.data);
   }
 
-  /* -------------------------- source 1: Open-Meteo -------------------------- */
-  const api = new URL("https://api.open-meteo.com/v1/forecast");
-  api.searchParams.set("latitude", String(lat));
-  api.searchParams.set("longitude", String(lon));
-  api.searchParams.set(
-    "current",
-    "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m"
-  );
-  api.searchParams.set(
-    "daily",
-    "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum"
-  );
-  api.searchParams.set("timezone", "auto");
-  api.searchParams.set("forecast_days", "7");
+  // Provider chain: Open-Meteo -> MET Norway -> wttr.in
+  const attempts: Array<() => Promise<ProviderResult>> = [
+    () => fetchOpenMeteo(lat, lon, lang),
+    () => fetchMetNo(lat, lon, lang),
+    () => fetchWttr(lat, lon, lang),
+  ];
 
-  try {
-    const res = await fetch(api, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw new Error(`open-meteo_status_${res.status}`);
-    const j = (await res.json()) as OpenMeteoResponse;
-    const payload = buildPayload(j, lang);
-    cache.set(cacheKey, { data: payload, ts: Date.now() });
-    return NextResponse.json(payload);
-  } catch {
-    /* fall through to source 2 */
+  let lastErr: unknown = null;
+  for (const attempt of attempts) {
+    try {
+      const provider = await attempt();
+      const payload = buildPayload(provider, lang);
+      cache.set(cacheKey, { data: payload, ts: Date.now() });
+      return NextResponse.json(payload);
+    } catch (err) {
+      lastErr = err;
+    }
   }
 
-  /* ------------------------ source 2: Yr.no / met.no ------------------------ */
-  // Open-Meteo can hit daily rate limits on shared IPs; met.no (Yr.no) is a
-  // free, keyless fallback with worldwide coverage.
-  try {
-    const payload = await fetchFromMetNo(lat, lon, lang);
-    cache.set(cacheKey, { data: payload, ts: Date.now() });
-    return NextResponse.json(payload);
-  } catch {
-    /* fall through to stale cache */
-  }
-
-  /* ----------------------- final: last known payload ------------------------ */
-  const stale = cache.get(cacheKey);
-  if (stale) {
-    return NextResponse.json({
-      ...stale.data,
-      fetchedAt: stale.data.fetchedAt,
-      source: `${stale.data.source} (cached)`,
-    });
-  }
+  console.error("GET /api/weather all providers failed:", lastErr);
   return NextResponse.json({ error: "weather_unavailable" }, { status: 502 });
-}
-
-/* ============================== met.no fallback ============================= */
-
-interface MetNoDetails {
-  air_temperature?: number;
-  relative_humidity?: number;
-  wind_speed?: number;
-  precipitation_amount?: number;
-  probability_of_precipitation?: number;
-}
-
-interface MetNoEntry {
-  time: string;
-  data: {
-    instant?: { details?: MetNoDetails };
-    next_1_hours?: { summary?: { symbol_code?: string }; details?: MetNoDetails };
-    next_6_hours?: { summary?: { symbol_code?: string }; details?: MetNoDetails };
-  };
-}
-
-interface MetNoResponse {
-  properties?: { timeseries?: MetNoEntry[] };
-}
-
-function metNoCondKey(symbol: string): CondKey {
-  const s = symbol.toLowerCase();
-  if (s.startsWith("clearsky") || s.startsWith("fair")) return "clear";
-  if (s.startsWith("partlycloudy")) return "partly";
-  if (s.startsWith("cloudy")) return "cloudy";
-  if (s.startsWith("fog")) return "fog";
-  if (s.includes("thunder")) return "thunder";
-  if (s.startsWith("heavyrain") || s.startsWith("heavyrainshowers")) return "heavyRain";
-  if (s.startsWith("snow") || s.startsWith("snowshowers") || s.startsWith("sleet")) return "snow";
-  if (
-    s.startsWith("rainshowers") || s.startsWith("lightrainshowers") ||
-    s.startsWith("rain") || s.startsWith("lightrain") || s.startsWith("drizzle")
-  ) {
-    return s.startsWith("rainshowers") || s.startsWith("rain") || s.startsWith("lightrainshowers")
-      ? "rain"
-      : "drizzle";
-  }
-  return "cloudy";
-}
-
-function metNoIcon(symbol: string, isDay: boolean): string {
-  const key = metNoCondKey(symbol);
-  if (key === "clear") return isDay ? "sun" : "moon";
-  if (key === "partly") return isDay ? "cloud-sun" : "cloud-moon";
-  if (key === "cloudy") return "cloud";
-  if (key === "fog") return "cloud-fog";
-  if (key === "drizzle") return "cloud-drizzle";
-  if (key === "rain") return "cloud-rain";
-  if (key === "heavyRain") return "cloud-rain-wind";
-  if (key === "snow") return "snowflake";
-  if (key === "thunder") return "cloud-lightning";
-  return "cloud";
-}
-
-function metNoIsDay(symbol: string, timeIso: string): boolean {
-  if (symbol.endsWith("_day")) return true;
-  if (symbol.endsWith("_night")) return false;
-  const hour = Number(new Date(timeIso).toISOString().slice(11, 13));
-  return hour >= 6 && hour < 18;
-}
-
-async function fetchFromMetNo(lat: number, lon: number, lang: Lang): Promise<WeatherPayload> {
-  const api = new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact");
-  api.searchParams.set("lat", lat.toFixed(2));
-  api.searchParams.set("lon", lon.toFixed(2));
-  const res = await fetch(api, {
-    signal: AbortSignal.timeout(6000),
-    headers: { "User-Agent": "KrishiMitraAI/1.0 (farmer assistant app)" },
-  });
-  if (!res.ok) throw new Error(`metno_status_${res.status}`);
-  const j = (await res.json()) as MetNoResponse;
-  const series = (j.properties?.timeseries ?? []).filter(
-    (e) => e.time && Number.isFinite(e.data.instant?.details?.air_temperature)
-  );
-  if (series.length === 0) throw new Error("metno_empty");
-
-  // Current conditions: first entry at/after now
-  const nowIso = new Date().toISOString();
-  const cur =
-    series.find((e) => e.time >= nowIso) ?? series[Math.floor(series.length / 2)] ?? series[0];
-  const curDetails = cur.data.instant?.details ?? {};
-  const curNext = cur.data.next_1_hours ?? cur.data.next_6_hours;
-  const curSymbol = curNext?.summary?.symbol_code ?? "cloudy";
-  const curIsDay = metNoIsDay(curSymbol, cur.time);
-
-  // Daily aggregation over the next 7 local days (IST offset; app targets India)
-  const IST_OFFSET_MIN = 330;
-  const buckets = new Map<
-    string,
-    { min: number; max: number; prob: number; rain: number; condCount: Map<CondKey, number> }
-  >();
-  for (const e of series) {
-    const t = new Date(e.time);
-    const local = new Date(t.getTime() + IST_OFFSET_MIN * 60_000);
-    const day = local.toISOString().slice(0, 10);
-    if (local.getTime() < Date.now() - 6 * 3600_000) continue;
-    const b =
-      buckets.get(day) ??
-      { min: Infinity, max: -Infinity, prob: 0, rain: 0, condCount: new Map<CondKey, number>() };
-    const temp = e.data.instant?.details?.air_temperature ?? 0;
-    b.min = Math.min(b.min, temp);
-    b.max = Math.max(b.max, temp);
-    const nx6 = e.data.next_6_hours;
-    const nx1 = e.data.next_1_hours;
-    const prob =
-      nx6?.details?.probability_of_precipitation ??
-      nx1?.details?.probability_of_precipitation ?? 0;
-    b.prob = Math.max(b.prob, prob ?? 0);
-    b.rain += (nx6?.details?.precipitation_amount ?? nx1?.details?.precipitation_amount ?? 0);
-    const sym = nx6?.summary?.symbol_code ?? nx1?.summary?.symbol_code ?? "cloudy";
-    const ck = metNoCondKey(sym);
-    b.condCount.set(ck, (b.condCount.get(ck) ?? 0) + 1);
-    buckets.set(day, b);
-  }
-
-  const daily: DailyEntry[] = Array.from(buckets.entries())
-    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-    .slice(0, 7)
-    .map(([date, b]) => {
-      const dominant =
-        Array.from(b.condCount.entries()).sort((x, y) => y[1] - x[1])[0]?.[0] ?? "cloudy";
-      const iconCode =
-        dominant === "clear" ? 0 : dominant === "partly" ? 2 : dominant === "cloudy" ? 3 :
-        dominant === "fog" ? 45 : dominant === "drizzle" ? 51 : dominant === "rain" ? 63 :
-        dominant === "heavyRain" ? 65 : dominant === "snow" ? 71 : 95;
-      return {
-        date,
-        minTemp: Math.round(b.min),
-        maxTemp: Math.round(b.max),
-        rainChance: Math.round(b.prob),
-        rainSum: Math.round(b.rain),
-        condition: CONDITION_TEXT[lang][dominant],
-        conditionIcon: iconFor(iconCode, true),
-      };
-    });
-
-  const humidity = Math.round(curDetails.relative_humidity ?? 0);
-  const windKmh = Math.round((curDetails.wind_speed ?? 0) * 3.6);
-  const currentCondKey = metNoCondKey(curSymbol);
-
-  return {
-    current: {
-      temp: Math.round(curDetails.air_temperature ?? 0),
-      feelsLike: Math.round(curDetails.air_temperature ?? 0),
-      humidity,
-      windSpeed: windKmh,
-      rainChance: Math.round(curNext?.details?.probability_of_precipitation ?? 0),
-      condition: CONDITION_TEXT[lang][currentCondKey],
-      conditionIcon: metNoIcon(curSymbol, curIsDay),
-      isDay: curIsDay,
-    },
-    daily,
-    alerts: buildAlerts(lang, humidity, windKmh, daily),
-    farmingTips: buildTips(lang, humidity, windKmh, daily),
-    source: "Yr.no / met.no",
-    fetchedAt: new Date().toISOString(),
-  };
 }

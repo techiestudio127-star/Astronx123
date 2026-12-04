@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  LineChart, MapPinned, RefreshCw, CheckCircle2, TriangleAlert, Truck,
+  LineChart, RefreshCw, CheckCircle2, TriangleAlert, Truck,
   TrendingUp, TrendingDown, MoveHorizontal, WifiOff, AlertCircle,
 } from "lucide-react";
 import {
@@ -25,7 +25,6 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import MarketFinderView from "./features/market-finder";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------- types --------------------------------- */
@@ -45,24 +44,56 @@ interface PricesData {
   fetchedAt: string;
   priceDate: string;
   isLive: boolean;
-  note: string;
-  prices: PriceRow[];
+  stale: boolean;
+  note: { en: string; kn: string; hi: string };
+  prices: (PriceRow & { source?: string })[];
   history: { date: string; modal: number }[];
   crops: string[];
+  backgroundSynced?: boolean;
+  sync?: {
+    lastSyncAt: string | null;
+    lastStatus: string;
+    lastResult: string;
+  } | null;
+}
+
+interface CropOverview {
+  crop: string;
+  modal: number;
+  prevModal: number;
+  delta: number;
+  deltaPct: number;
+  bestMarket: string;
+  bestDistrict: string;
+  bestModal: number;
+  markets: number;
+  priceDate: string;
+  isLive: boolean;
+  /** live rows exist, but the newest observation is more than 3 days old */
+  stale: boolean;
+  source: string;
+}
+
+interface OverviewData {
+  fetchedAt: string;
+  liveCrops: number;
+  crops: CropOverview[];
 }
 
 const TXT = {
   en: {
     heading: "Market Prices",
     tabPrices: "Market Prices",
-    tabNearby: "Nearby Markets",
     crop: "Crop",
     district: "District",
     allDistricts: "All Karnataka",
     refresh: "Refresh",
-    liveBadge: "Live prices - AGMARKNET / data.gov.in",
-    demoBadge: "Demo data - for demonstration",
-    apiKeyNote: "Configure DATA_GOV_API_KEY for live prices",
+    liveBadge: "Live mandi prices",
+    refBadge: "Reference estimates - live source unreachable, auto-retrying",
+    syncOk: "Live data synced",
+    syncFailed: "Live sync pending - retries every hour automatically",
+    staleBadge: "Data as of the price date shown - live source slow, auto-retrying",
+    apiKeyNote: "DATA_GOV_API_KEY is configured for AGMARKNET",
     priceDate: "Price date",
     bestPrice: "Best price today",
     bestPriceIn: "at",
@@ -73,8 +104,8 @@ const TXT = {
     colMax: "Max",
     colModal: "Modal",
     trendTitle: "Price trend",
-    chartLiveCaption: "Historical prices",
-    chartDemoCaption: "Demo price trend - not real market data",
+    chartLiveCaption: "Historical prices (stored daily, previous days included)",
+    chartRefCaption: "Reference trend - live history fills in as the daily sync succeeds",
     outlookTitle: "AI price outlook",
     outlookRise: "Prices may rise in coming days",
     outlookFall: "Prices may fall in coming days",
@@ -84,18 +115,29 @@ const TXT = {
     offlineMsg: "Market prices need internet. Your saved farm data still works offline.",
     errorMsg: "Could not load prices. Please try again.",
     emptyMsg: "No prices found for this crop. Try another crop or district.",
+    ovTitle: "Today's crop prices",
+    ovSub: "Every tracked crop, auto-updated from live mandi sources",
+    ovLive: "Live",
+    ovEst: "Estimate",
+    ovBest: "Best",
+    ovAsOf: (d: string) => `as of ${d}`,
+    ovTapHint: "Tap a crop to see all its mandi rates",
+    ovJustNow: "Updated just now",
+    ovMinAgo: (m: number) => `Updated ${m} min ago`,
   },
   kn: {
     heading: "ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳು",
     tabPrices: "ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳು",
-    tabNearby: "ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆಗಳು",
     crop: "ಬೆಳೆ",
     district: "ಜಿಲ್ಲೆ",
     allDistricts: "ಇಡೀ ಕರ್ನಾಟಕ",
     refresh: "ತಾಜಾ ಮಾಡಿ",
-    liveBadge: "ನೇರ ಬೆಲೆಗಳು - AGMARKNET / data.gov.in",
-    demoBadge: "ಪ್ರಾತ್ಯಕ್ಷಿಕೆ ದತ್ತಾಂಶ - ತೋರಿಸಲು ಮಾತ್ರ",
-    apiKeyNote: "ನೇರ ಬೆಲೆಗಳಿಗೆ DATA_GOV_API_KEY ಸಿದ್ಧಪಡಿಸಿ",
+    liveBadge: "ನೇರ ಮಂಡಿ ಬೆಲೆಗಳು",
+    refBadge: "ಉಲ್ಲೇಖ ಅಂದಾಜು - ನೇರ ಮೂಲ ಸಿಗುತ್ತಿಲ್ಲ, ಸ್ವಯಂ ಪುನಃ ಪ್ರಯತ್ನ",
+    syncOk: "ನೇರ ದತ್ತಾಂಶ ಸಿಂಕ್ ಆಗಿದೆ",
+    syncFailed: "ನೇರ ಸಿಂಕ್ ಬಾಕಿ - ಪ್ರತಿ ಗಂಟೆಗೆ ಸ್ವಯಂ ಪ್ರಯತ್ನ",
+    staleBadge: "ತೋರಿಸಿದ ಬೆಲೆ ದಿನಾಂಕದಂತೆ ದತ್ತಾಂಶ - ನೇರ ಮೂಲ ನಿಧಾನ, ಸ್ವಯಂ ಪುನಃ ಪ್ರಯತ್ನ",
+    apiKeyNote: "AGMARKNET ಗಾಗಿ DATA_GOV_API_KEY ಸಿದ್ಧಪಡಿಸಲಾಗಿದೆ",
     priceDate: "ಬೆಲೆ ದಿನಾಂಕ",
     bestPrice: "ಇಂದಿನ ಅತ್ಯುತ್ತಮ ಬೆಲೆ",
     bestPriceIn: "-",
@@ -106,8 +148,8 @@ const TXT = {
     colMax: "ಗರಿಷ್ಠ",
     colModal: "ಮಾದರಿ",
     trendTitle: "ಬೆಲೆ ಪ್ರವೃತ್ತಿ",
-    chartLiveCaption: "ಐತಿಹಾಸಿಕ ಬೆಲೆಗಳು",
-    chartDemoCaption: "ಪ್ರಾತ್ಯಕ್ಷಿಕೆ ಬೆಲೆ ಪ್ರವೃತ್ತಿ - ನಿಜವಾದ ಮಾರುಕಟ್ಟೆ ದತ್ತಾಂಶವಲ್ಲ",
+    chartLiveCaption: "ಐತಿಹಾಸಿಕ ಬೆಲೆಗಳು (ದೈನಂದಿನ ಸಂಗ್ರಹ, ಹಿಂದಿನ ದಿನಗಳ ಸೇರಿದಂತೆ)",
+    chartRefCaption: "ಉಲ್ಲೇಖ ಪ್ರವೃತ್ತಿ - ದೈನಂದಿನ ಸಿಂಕ್ ಯಶಸ್ವಿಯಾದಂತೆ ನೇರ ಇತಿಹಾಸ ತುಂಬುತ್ತದೆ",
     outlookTitle: "AI ಬೆಲೆ ಮುನ್ನೋಟ",
     outlookRise: "ಮುಂದಿನ ದಿನಗಳಲ್ಲಿ ಬೆಲೆ ಏರಬಹುದು",
     outlookFall: "ಮುಂದಿನ ದಿನಗಳಲ್ಲಿ ಬೆಲೆ ಇಳಿಯಬಹುದು",
@@ -117,18 +159,29 @@ const TXT = {
     offlineMsg: "ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳಿಗೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ನಿಮ್ಮ ಉಳಿಸಿದ ಹೊಲದ ಮಾಹಿತಿ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿಯೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ.",
     errorMsg: "ಬೆಲೆಗಳನ್ನು ತರಲು ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮರುಪ್ರಯತ್ನಿಸಿ.",
     emptyMsg: "ಈ ಬೆಳೆಗೆ ಬೆಲೆಗಳು ಸಿಗಲಿಲ್ಲ. ಬೇರೊಂದು ಬೆಳೆ ಅಥವಾ ಜಿಲ್ಲೆ ಪ್ರಯತ್ನಿಸಿ.",
+    ovTitle: "ಇಂದಿನ ಬೆಳೆ ಬೆಲೆಗಳು",
+    ovSub: "ಎಲ್ಲಾ ಬೆಳೆಗಳು, ನೇರ ಮಂಡಿ ಮೂಲಗಳಿಂದ ಸ್ವಯಂ ಅಪ್‌ಡೇಟ್",
+    ovLive: "ನೇರ",
+    ovEst: "ಅಂದಾಜು",
+    ovBest: "ಅತ್ಯುತ್ತಮ",
+    ovAsOf: (d: string) => `${d} ರಂದು`,
+    ovTapHint: "ಎಲ್ಲಾ ಮಂಡಿ ದರಗಳನ್ನು ನೋಡಲು ಬೆಳೆ ಒತ್ತಿರಿ",
+    ovJustNow: "ಈಗಷ್ಟೇ ಅಪ್‌ಡೇಟ್ ಆಗಿದೆ",
+    ovMinAgo: (m: number) => `${m} ನಿಮಿಷದ ಹಿಂದೆ ಅಪ್‌ಡೇಟ್`,
   },
   hi: {
     heading: "बाज़ार भाव",
     tabPrices: "बाज़ार भाव",
-    tabNearby: "नज़दीकी मंडियाँ",
     crop: "फसल",
     district: "जिला",
     allDistricts: "पूरा कर्नाटक",
     refresh: "रिफ्रेश करें",
-    liveBadge: "लाइव भाव - AGMARKNET / data.gov.in",
-    demoBadge: "डेमो डेटा - प्रदर्शन के लिए",
-    apiKeyNote: "लाइव भाव के लिए DATA_GOV_API_KEY कॉन्फ़िगर करें",
+    liveBadge: "लाइव मंडी भाव",
+    refBadge: "संदर्भ अनुमान - लाइव स्रोत उपलब्ध नहीं, अपने आप पुनः प्रयास",
+    syncOk: "लाइव डेटा सिंक हो गया",
+    syncFailed: "लाइव सिंक बाकी - हर घंटे अपने आप प्रयास",
+    staleBadge: "दिखाई गई भाव तिथि के अनुसार डेटा - लाइव स्रोत धीमा, अपने आप पुनः प्रयास",
+    apiKeyNote: "AGMARKNET के लिए DATA_GOV_API_KEY कॉन्फ़िगर है",
     priceDate: "भाव तिथि",
     bestPrice: "आज का सबसे अच्छा भाव",
     bestPriceIn: "-",
@@ -139,8 +192,8 @@ const TXT = {
     colMax: "अधिकतम",
     colModal: "मॉडल",
     trendTitle: "भाव प्रवृत्ति",
-    chartLiveCaption: "ऐतिहासिक भाव",
-    chartDemoCaption: "डेमो मूल्य प्रवृत्ति - असली बाज़ार डेटा नहीं",
+    chartLiveCaption: "ऐतिहासिक भाव (रोज़ संग्रहित, पिछले दिन शामिल)",
+    chartRefCaption: "संदर्भ रुझान - दैनिक सिंक सफल होते ही लाइव इतिहास भरता जाएगा",
     outlookTitle: "AI भाव अनुमान",
     outlookRise: "आने वाले दिनों में भाव बढ़ सकता है",
     outlookFall: "आने वाले दिनों में भाव घट सकता है",
@@ -150,6 +203,15 @@ const TXT = {
     offlineMsg: "बाज़ार भाव के लिए इंटरनेट चाहिए। आपका सेव किया गया खेत डेटा ऑफ़लाइन भी काम करता है।",
     errorMsg: "भाव लोड नहीं हो सके। कृपया फिर कोशिश करें।",
     emptyMsg: "इस फसल के भाव नहीं मिले। दूसरी फसल या जिला आज़माएँ।",
+    ovTitle: "आज की फसल भाव",
+    ovSub: "हर फसल, लाइव मंडी स्रोतों से अपने आप अपडेट",
+    ovLive: "लाइव",
+    ovEst: "अनुमान",
+    ovBest: "सबसे अच्छा",
+    ovAsOf: (d: string) => `${d} के अनुसार`,
+    ovTapHint: "सभी मंडी भाव देखने के लिए फसल पर टैप करें",
+    ovJustNow: "अभी अपडेट हुआ",
+    ovMinAgo: (m: number) => `${m} मिनट पहले अपडेट`,
   },
 } as const;
 
@@ -204,6 +266,15 @@ export default function MarketView() {
       return get<PricesData>(`/api/market/prices?${qs.toString()}`);
     },
     staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000, // auto-updating prices
+  });
+
+  /** Whole-mandi board: latest price for EVERY tracked crop, auto-refreshed. */
+  const overview = useQuery({
+    queryKey: ["market-overview", lang],
+    queryFn: () => get<OverviewData>("/api/market/overview"),
+    staleTime: 3 * 60_000,
+    refetchInterval: 5 * 60_000, // auto-updating board
   });
 
   const data = prices.data;
@@ -246,6 +317,23 @@ export default function MarketView() {
     return { dir, n: points.length };
   }, [data]);
 
+  /** pick a crop from the board and scroll to its detail */
+  const selectCrop = (c: string) => {
+    setCrop(c);
+    setDistrict("all");
+    document
+      .getElementById("crop-detail")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const updatedAgoStr = useMemo(() => {
+    const iso = overview.data?.fetchedAt;
+    if (!iso) return "";
+    const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    return mins <= 1 ? s.ovJustNow : s.ovMinAgo(mins);
+    // recomputed whenever a fresh board arrives (every 5 min) or language changes
+  }, [overview.data, s]);
+
   const priceDateStr = data?.priceDate
     ? new Date(data.priceDate.length <= 10 ? `${data.priceDate}T12:00:00` : data.priceDate).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
     : "";
@@ -260,16 +348,102 @@ export default function MarketView() {
             <LineChart className="h-4 w-4" aria-hidden />
             {s.tabPrices}
           </TabsTrigger>
-          <TabsTrigger value="nearby" className="min-h-10 gap-2 px-3 text-sm sm:text-base">
-            <MapPinned className="h-4 w-4" aria-hidden />
-            {s.tabNearby}
-          </TabsTrigger>
         </TabsList>
 
         {/* ------------------------------ PRICES TAB ------------------------------ */}
         <TabsContent value="prices" className="flex flex-col gap-4">
+          {/* all-crops board - variety of crops with live prices, auto-updated */}
+          {!online ? null : overview.isLoading ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" aria-busy="true">
+              {Array.from({ length: 8 }, (_, i) => (
+                <Skeleton key={i} className="h-24 rounded-xl" />
+              ))}
+            </div>
+          ) : overview.error ? null : overview.data ? (
+            <section aria-labelledby="ov-title" className="rounded-xl border border-border/70 bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 id="ov-title" className="text-base font-bold sm:text-lg">{s.ovTitle}</h2>
+                  <p className="text-xs text-muted-foreground">{s.ovSub}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {updatedAgoStr ? (
+                    <span className="text-[11px] text-muted-foreground">{updatedAgoStr}</span>
+                  ) : null}
+                  <Badge variant="outline" className="gap-1 border-secondary/50 text-primary">
+                    <CheckCircle2 className="h-3 w-3" aria-hidden />
+                    {overview.data.liveCrops}/{overview.data.crops.length} {s.ovLive}
+                  </Badge>
+                </div>
+              </div>
+              <div className="mt-3 max-h-[26rem] overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {overview.data.crops.map((c) => (
+                    <button
+                      key={c.crop}
+                      type="button"
+                      onClick={() => selectCrop(c.crop)}
+                      className={cn(
+                        "flex min-h-24 flex-col justify-between rounded-xl border p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        crop === c.crop
+                          ? "border-primary/60 bg-primary/5 ring-1 ring-primary/30"
+                          : "border-border/70 hover:border-primary/40"
+                      )}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span className="truncate text-sm font-semibold">{c.crop}</span>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide",
+                            c.isLive ? "bg-secondary/20 text-primary" : "bg-accent/30 text-accent-foreground"
+                          )}
+                        >
+                          {c.isLive ? s.ovLive : s.ovEst}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+                        <span className="text-lg font-bold leading-none">{inr(c.modal)}</span>
+                        <span className="text-[10px] text-muted-foreground">/q</span>
+                        <span
+                          className={cn(
+                            "ml-auto inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold",
+                            c.delta > 0
+                              ? "text-primary"
+                              : c.delta < 0
+                                ? "text-destructive"
+                                : "text-muted-foreground"
+                          )}
+                        >
+                          {c.delta > 0 ? (
+                            <TrendingUp className="h-3 w-3" aria-hidden />
+                          ) : c.delta < 0 ? (
+                            <TrendingDown className="h-3 w-3" aria-hidden />
+                          ) : (
+                            <MoveHorizontal className="h-3 w-3" aria-hidden />
+                          )}
+                          {c.delta > 0 ? "+" : ""}{c.deltaPct}%
+                        </span>
+                      </div>
+                      <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                        {c.isLive && c.stale
+                          ? s.ovAsOf(shortDate(c.priceDate))
+                          : c.isLive && c.bestMarket
+                            ? `${s.ovBest}: ${c.bestMarket} · ${inr(c.bestModal)}`
+                            : ""}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Truck className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                {s.ovTapHint}
+              </p>
+            </section>
+          ) : null}
+
           {/* controls */}
-          <Card>
+          <Card id="crop-detail" className="scroll-mt-20">
             <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <label className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-muted-foreground">{s.crop}</span>
@@ -345,31 +519,50 @@ export default function MarketView() {
               <div
                 className={cn(
                   "flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between",
-                  data.isLive ? "border-secondary/40 bg-secondary/15" : "border-accent bg-accent/20"
+                  data.isLive && !data.stale ? "border-secondary/40 bg-secondary/15" : "border-accent bg-accent/20"
                 )}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  {data.isLive ? (
+                  {data.isLive && !data.stale ? (
                     <Badge className="gap-1 bg-secondary text-secondary-foreground border-transparent">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                      {s.liveBadge}
+                      {s.liveBadge}: {data.source}
+                    </Badge>
+                  ) : data.isLive && data.stale ? (
+                    <Badge className="gap-1 bg-accent text-accent-foreground border-transparent">
+                      <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+                      {s.staleBadge}
                     </Badge>
                   ) : (
                     <Badge className="gap-1 bg-accent text-accent-foreground border-transparent">
                       <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
-                      {s.demoBadge}
+                      {s.refBadge}
                     </Badge>
                   )}
+                  {data.sync ? (
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "gap-1",
+                        data.sync.lastStatus === "ok" ? "border-secondary/50 text-primary" : "border-accent/50 text-accent-foreground"
+                      )}
+                    >
+                      {data.sync.lastStatus === "ok" ? (
+                        <CheckCircle2 className="h-3 w-3" aria-hidden />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" aria-hidden />
+                      )}
+                      {data.sync.lastStatus === "ok" ? s.syncOk : s.syncFailed}
+                    </Badge>
+                  ) : null}
                   {priceDateStr ? (
                     <span className="text-xs text-muted-foreground">
                       {s.priceDate}: {priceDateStr}
                     </span>
                   ) : null}
                 </div>
-                {!data.isLive ? (
-                  <p className="text-xs text-muted-foreground">
-                    {data.note} <span className="block sm:inline sm:ml-2">{s.apiKeyNote}</span>
-                  </p>
+                {!data.isLive || data.stale ? (
+                  <p className="text-xs text-muted-foreground">{data.note[lang]}</p>
                 ) : null}
               </div>
 
@@ -478,7 +671,7 @@ export default function MarketView() {
                       </ResponsiveContainer>
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
-                      {data.isLive ? s.chartLiveCaption : s.chartDemoCaption}
+                      {data.isLive ? s.chartLiveCaption : s.chartRefCaption}
                     </p>
                   </CardContent>
                 </Card>
@@ -508,16 +701,23 @@ export default function MarketView() {
           ) : null}
         </TabsContent>
 
-        {/* --------------------------- NEARBY MARKETS TAB --------------------------- */}
-        <TabsContent value="nearby" className="flex flex-col gap-4">
-          <MarketFinderView embedded />
-        </TabsContent>
       </Tabs>
     </section>
   );
 }
 
 /* --------------------------------- helpers -------------------------------- */
+
+/** Short date ("12 Nov") from a YYYY-MM-DD price date. */
+function shortDate(priceDate: string): string {
+  try {
+    const d = new Date(priceDate.length <= 10 ? `${priceDate}T12:00:00` : priceDate);
+    if (Number.isNaN(d.getTime())) return priceDate;
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  } catch {
+    return priceDate;
+  }
+}
 
 function PricesSkeleton() {
   return (

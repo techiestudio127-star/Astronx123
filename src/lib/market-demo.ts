@@ -77,6 +77,14 @@ export function istDate(dayOffset = 0): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/** A price date older than 3 days (IST) is considered stale for "live" labels. */
+export function isStalePriceDate(priceDate: string, maxAgeDays = 3): boolean {
+  const t = Date.parse(`${priceDate}T00:00:00Z`);
+  if (Number.isNaN(t)) return true;
+  const today = Date.parse(`${istDate(0)}T00:00:00Z`);
+  return today - t > maxAgeDays * 86400000;
+}
+
 function round5(n: number): number {
   return Math.max(1, Math.round(n / 5) * 5);
 }

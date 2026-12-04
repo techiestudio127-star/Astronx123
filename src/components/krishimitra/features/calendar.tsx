@@ -1,12 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { get, post } from "@/lib/api-client";
+import { get } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/lib/stores";
-import { Toaster } from "@/components/ui/sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,14 +18,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Shovel,
   Sprout,
   Droplets,
@@ -35,12 +25,10 @@ import {
   Bug,
   HandHeart,
   Wheat,
-  BellPlus,
   Printer,
   CalendarDays,
   Activity,
   Clock,
-  LogIn,
 } from "lucide-react";
 
 type Trilingual = Record<"en" | "kn" | "hi", string>;
@@ -53,8 +41,6 @@ type StageCategory =
   | "pest"
   | "care"
   | "harvest";
-
-type TaskCategory = "sowing" | "irrigation" | "fertilizer" | "pest" | "harvest" | "general";
 
 interface Stage {
   title: Trilingual;
@@ -75,16 +61,6 @@ interface FarmSummary {
   village?: string | null;
   crops?: { id: string; cropName: string; status: string; sowingDate?: string | null }[];
 }
-
-const TASK_CATEGORY: Record<StageCategory, TaskCategory> = {
-  landprep: "general",
-  sowing: "sowing",
-  irrigation: "irrigation",
-  fertilizer: "fertilizer",
-  pest: "pest",
-  care: "general",
-  harvest: "harvest",
-};
 
 const CATEGORY_META: Record<
   StageCategory,
@@ -548,21 +524,12 @@ const TXT = {
     timeline: "Activity timeline",
     day: "Day",
     now: "NOW",
-    addReminder: "Add reminder",
     summary: "Summary",
     totalDuration: "Total duration",
     activities: "Activities",
     waterActivities: "Water-related",
     print: "Print",
-    loginReminder: "Please login to add reminders to your farm tasks.",
-    createFarmFirst: "Create a farm first in My Farm, then add reminders.",
-    reminderAdded: "Reminder added to your farm tasks.",
-    reminderError: "Could not add reminder. Please try again.",
-    pickFarm: "Pick a farm for this reminder",
-    dueDate: "Due date",
-    confirm: "Confirm",
     cancel: "Cancel",
-    loadingFarms: "Loading your farms...",
     noStageDate: "Set a sowing date to see actual dates and the current stage.",
   },
   kn: {
@@ -576,21 +543,12 @@ const TXT = {
     timeline: "ಚಟುವಟಿಕೆ ಕಾಲಮಿತಿ",
     day: "ದಿನ",
     now: "ಈಗ",
-    addReminder: "ಜ್ಞಾಪನೆ ಸೇರಿಸಿ",
     summary: "ಸಾರಾಂಶ",
     totalDuration: "ಒಟ್ಟು ಅವಧಿ",
     activities: "ಚಟುವಟಿಕೆಗಳು",
     waterActivities: "ನೀರಿನ ಚಟುವಟಿಕೆಗಳು",
     print: "ಮುದ್ರಿಸಿ",
-    loginReminder: "ನಿಮ್ಮ ಹೊಲದ ಕಾರ್ಯಗಳಿಗೆ ಜ್ಞಾಪನೆ ಸೇರಿಸಲು ಲಾಗಿನ್ ಮಾಡಿ.",
-    createFarmFirst: "ಮೊದಲು ನನ್ನ ಹೊಲದಲ್ಲಿ ಹೊಲ ಸೃಷ್ಟಿಸಿ, ನಂತರ ಜ್ಞಾಪನೆ ಸೇರಿಸಿ.",
-    reminderAdded: "ಜ್ಞಾಪನೆ ನಿಮ್ಮ ಹೊಲದ ಕಾರ್ಯಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ.",
-    reminderError: "ಜ್ಞಾಪನೆ ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
-    pickFarm: "ಈ ಜ್ಞಾಪನೆಗೆ ಹೊಲ ಆರಿಸಿ",
-    dueDate: "ಮುಕ್ತಾಯ ದಿನಾಂಕ",
-    confirm: "ದೃಢೀಕರಿಸಿ",
     cancel: "ರದ್ದು",
-    loadingFarms: "ನಿಮ್ಮ ಹೊಲಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ...",
     noStageDate: "ನಿಜವಾದ ದಿನಾಂಕಗಳು ಮತ್ತು ಪ್ರಸ್ತುತ ಹಂತ ನೋಡಲು ಬಿತ್ತನೆ ದಿನಾಂಕ ಹಾಕಿ.",
   },
   hi: {
@@ -604,21 +562,12 @@ const TXT = {
     timeline: "गतिविधि टाइमलाइन",
     day: "दिन",
     now: "अभी",
-    addReminder: "रिमाइंडर जोड़ें",
     summary: "सारांश",
     totalDuration: "कुल अवधि",
     activities: "गतिविधियां",
     waterActivities: "पानी से जुड़ी गतिविधियां",
     print: "प्रिंट",
-    loginReminder: "अपने खेत के कामों में रिमाइंडर जोड़ने के लिए लॉगिन करें.",
-    createFarmFirst: "पहले 'मेरा खेत' में खेत बनाएं, फिर रिमाइंडर जोड़ें.",
-    reminderAdded: "रिमाइंडर आपके खेत के कामों में जुड़ गया.",
-    reminderError: "रिमाइंडर जोड़ा नहीं जा सका. फिर कोशिश करें.",
-    pickFarm: "इस रिमाइंडर के लिए खेत चुनें",
-    dueDate: "तारीख तक",
-    confirm: "पुष्टि करें",
     cancel: "रद्द",
-    loadingFarms: "आपके खेत लोड हो रहे हैं...",
     noStageDate: "असली तारीखें और मौजूदा चरण देखने के लिए बुवाई तिथि सेट करें.",
   },
 } as const;
@@ -685,11 +634,14 @@ export default function CalendarView() {
   });
   const farms = useMemo(() => farmsQuery.data ?? [], [farmsQuery.data]);
 
-  /* prefill from first farm once loaded */
-  const prefilledRef = React.useRef(false);
-  useEffect(() => {
-    if (user && farms.length > 0 && !prefilledRef.current) {
-      prefilledRef.current = true;
+  /* prefill from first farm once loaded (state adjusted during render,
+   * the React-endorsed pattern - no setState inside an effect) */
+  const [prevFarms, setPrevFarms] = useState<typeof farms | null>(null);
+  const [hasPrefilled, setHasPrefilled] = useState(false);
+  if (farms !== prevFarms) {
+    setPrevFarms(farms);
+    if (user && farms.length > 0 && !hasPrefilled) {
+      setHasPrefilled(true);
       const first = farms[0];
       setFarmId(first.id);
       const crops = first.crops ?? [];
@@ -706,7 +658,7 @@ export default function CalendarView() {
         }
       }
     }
-  }, [user, farms]);
+  }
 
   /* selected template */
   const template = useMemo(() => {
@@ -732,61 +684,6 @@ export default function CalendarView() {
   }, [baseDate, today]);
 
   const waterCount = stages.filter((stg) => stg.category === "irrigation").length;
-
-  /* reminder dialog state */
-  const [dialogStage, setDialogStage] = useState<Stage | null>(null);
-  const [dialogFarmId, setDialogFarmId] = useState<string>("");
-  const [posting, setPosting] = useState(false);
-
-  const dueDateFor = (stg: Stage): Date | null => {
-    if (baseDate) return addDays(baseDate, stg.toDay);
-    return addDays(today, stg.toDay);
-  };
-
-  const confirmReminder = async (selectedFarmId: string, stg: Stage) => {
-    if (!selectedFarmId) return;
-    setPosting(true);
-    try {
-      const due = dueDateFor(stg);
-      await post("/api/tasks", {
-        farmId: selectedFarmId,
-        title: stg.title[lang],
-        category: TASK_CATEGORY[stg.category],
-        dueDate: due ? toISODate(due) : undefined,
-      });
-      toast.success(s.reminderAdded);
-      setDialogStage(null);
-    } catch {
-      toast.error(s.reminderError);
-    } finally {
-      setPosting(false);
-    }
-  };
-
-  const onAddReminder = (stg: Stage) => {
-    if (!user) {
-      toast.info(s.loginReminder, {
-        action: { label: t("login"), onClick: () => setView("profile") },
-      });
-      return;
-    }
-    if (farmsQuery.isLoading) {
-      toast.info(s.loadingFarms);
-      return;
-    }
-    if (farms.length === 0) {
-      toast.info(s.createFarmFirst, {
-        action: { label: t("navFarm"), onClick: () => setView("farm") },
-      });
-      return;
-    }
-    if (farms.length === 1) {
-      void confirmReminder(farms[0].id, stg);
-      return;
-    }
-    setDialogFarmId(farms[0].id);
-    setDialogStage(stg);
-  };
 
   const selectedFarm = farms.find((f) => f.id === farmId) ?? null;
 
@@ -974,17 +871,6 @@ export default function CalendarView() {
                         )}
                       </div>
                       <p className="mt-1 text-base font-semibold leading-snug">{stg.title[lang]}</p>
-                      <div className="mt-2 flex items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="min-h-9 gap-1.5"
-                          onClick={() => onAddReminder(stg)}
-                        >
-                          <BellPlus className="size-4" />
-                          {s.addReminder}
-                        </Button>
-                      </div>
                     </div>
                   </div>
                 );
@@ -1000,56 +886,6 @@ export default function CalendarView() {
         </Card>
       )}
 
-      {/* Reminder farm picker dialog */}
-      <Dialog open={dialogStage != null} onOpenChange={(open) => !open && setDialogStage(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <LogIn className="size-5 text-primary" />
-              {s.pickFarm}
-            </DialogTitle>
-            <DialogDescription>
-              {dialogStage?.title[lang] ?? ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2 py-1">
-            <Label>{s.farm}</Label>
-            <Select value={dialogFarmId} onValueChange={setDialogFarmId}>
-              <SelectTrigger className="w-full min-h-11 text-base">
-                <SelectValue placeholder={s.farmPlaceholder} />
-              </SelectTrigger>
-              <SelectContent>
-                {farms.map((f) => (
-                  <SelectItem key={f.id} value={f.id}>
-                    {f.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {dialogStage && (
-              <p className="text-sm text-muted-foreground">
-                {s.dueDate}:{" "}
-                {(() => {
-                  const due = dueDateFor(dialogStage);
-                  return due ? fmtDay(due, lang) : "-";
-                })()}
-              </p>
-            )}
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" className="min-h-11" onClick={() => setDialogStage(null)}>
-              {t("cancel")}
-            </Button>
-            <Button
-              className="min-h-11"
-              disabled={!dialogFarmId || posting}
-              onClick={() => dialogStage && confirmReminder(dialogFarmId, dialogStage)}
-            >
-              {posting ? t("loading") : s.confirm}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

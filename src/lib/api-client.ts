@@ -1,5 +1,7 @@
 "use client";
 
+import { useAppStore } from "@/lib/stores";
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -29,6 +31,12 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     // no body
   }
   if (!res.ok) {
+    // 401 means the persisted login is stale (session cookie expired or
+    // missing, common on mobile). Clear it immediately so the UI flips
+    // back to the logged-out state instead of showing load errors.
+    if (res.status === 401) {
+      useAppStore.getState().setUser(null);
+    }
     const msg =
       (data as { error?: string })?.error || `HTTP_${res.status}`;
     throw new ApiError(msg, res.status);

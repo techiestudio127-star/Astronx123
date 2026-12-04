@@ -5,7 +5,7 @@ export const KARNATAKA_DISTRICTS = [
   "Davanagere", "Dharwad", "Gadag", "Hassan", "Haveri", "Kalaburagi", "Kodagu", "Kolar",
   "Koppal", "Mandya", "Mysuru", "Raichur", "Ramanagara", "Shivamogga", "Tumakuru",
   "Udupi", "Uttara Kannada", "Vijayapura", "Yadgir", "Ballari", "Belagavi", "Bidar",
-  "Chamarajanagar", "Chikkamagaluru", "Dakshina Kannada", "Vijayanagara",
+  "Chamarajanagar", "Chikkamagaluru", "Vijayanagara",
 ].filter((d, i, arr) => arr.indexOf(d) === i);
 
 export interface MarketInfo {

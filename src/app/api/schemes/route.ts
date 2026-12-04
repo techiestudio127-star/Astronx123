@@ -1,134 +1,133 @@
 /**
- * GET /api/schemes
- *
- * Returns government schemes from the GovScheme table. On the first call the
- * table is seeded from the curated baseline (src/lib/schemes-data.ts).
- * The daily /api/schemes/sync refreshes details and adds new schemes, so the
- * list grows automatically while old schemes are preserved.
+ * GET /api/schemes -> all schemes (curated baseline + auto-added), newest first.
+ * Triggers a background daily sync when stale; reads never block on it.
  */
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { SCHEMES } from "@/lib/schemes-data";
+import { isSchemeSyncStale, syncSchemes, getLastSchemeSync } from "@/lib/scheme-sync";
+import { SCHEME_SEED, type SchemeDetailSections } from "@/lib/scheme-seed";
 
 export const dynamic = "force-dynamic";
 
-interface TrilingualJson {
-  en: string;
-  kn: string;
-  hi: string;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const cache = new Map<string, { data: unknown; ts: number }>();
+
+/** Invalidate the schemes response cache (called after a forced sync). */
+export function clearSchemesCache(): void {
+  cache.clear();
 }
 
 export interface SchemeApiItem {
-  id: string;
-  level: "central" | "karnataka";
-  name: TrilingualJson;
-  short: TrilingualJson;
+  slug: string;
+  name: string;
+  nameKn: string;
+  nameHi: string;
+  short: string;
+  shortKn: string;
+  shortHi: string;
+  level: string;
   website: string;
-  eligibility: TrilingualJson[];
-  benefits: TrilingualJson[];
-  documents: TrilingualJson[];
-  applySteps: TrilingualJson[];
-  source: string;
-  lastVerified: string;
+  details: SchemeDetailSections;
+  autoAdded: boolean;
+  addedAt: string;
+  sourceUrl: string;
 }
 
-function parseTri(json: string, fallback: TrilingualJson): TrilingualJson {
+function rowToItem(r: {
+  slug: string;
+  name: string;
+  nameKn: string;
+  nameHi: string;
+  short: string;
+  shortKn: string;
+  shortHi: string;
+  level: string;
+  website: string;
+  details: string;
+  autoAdded: boolean;
+  addedAt: Date;
+  sourceUrl: string;
+}): SchemeApiItem {
+  let details: SchemeDetailSections = { eligibility: [], benefits: [], documents: [], applySteps: [] };
   try {
-    const parsed: unknown = JSON.parse(json);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const o = parsed as Record<string, unknown>;
-      return {
-        en: typeof o.en === "string" ? o.en : fallback.en,
-        kn: typeof o.kn === "string" ? o.kn : fallback.kn,
-        hi: typeof o.hi === "string" ? o.hi : fallback.hi,
-      };
-    }
+    const parsed = JSON.parse(r.details) as Partial<SchemeDetailSections>;
+    details = {
+      eligibility: Array.isArray(parsed.eligibility) ? parsed.eligibility : [],
+      benefits: Array.isArray(parsed.benefits) ? parsed.benefits : [],
+      documents: Array.isArray(parsed.documents) ? parsed.documents : [],
+      applySteps: Array.isArray(parsed.applySteps) ? parsed.applySteps : [],
+    };
   } catch {
-    /* keep fallback */
+    // keep empty sections
   }
-  return fallback;
-}
-
-function parseTriArray(json: string, fallback: TrilingualJson[]): TrilingualJson[] {
-  try {
-    const parsed: unknown = JSON.parse(json);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed
-        .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x))
-        .map((o) => ({
-          en: typeof o.en === "string" ? o.en : "",
-          kn: typeof o.kn === "string" ? o.kn : "",
-          hi: typeof o.hi === "string" ? o.hi : "",
-        }))
-        .filter((x) => x.en || x.kn || x.hi);
-    }
-  } catch {
-    /* keep fallback */
-  }
-  return fallback;
-}
-
-export async function seedIfEmpty(): Promise<void> {
-  const count = await db.govScheme.count();
-  if (count > 0) return;
-  await db.govScheme.createMany({
-    data: SCHEMES.map((s) => ({
-      slug: s.id,
-      level: s.level,
-      nameEn: s.name.en,
-      nameKn: s.name.kn,
-      nameHi: s.name.hi,
-      shortEn: s.short.en,
-      shortKn: s.short.kn,
-      shortHi: s.short.hi,
-      website: s.website,
-      eligibility: JSON.stringify(s.eligibility),
-      benefits: JSON.stringify(s.benefits),
-      documents: JSON.stringify(s.documents),
-      applySteps: JSON.stringify(s.applySteps),
-      source: "curated",
-      lastVerified: new Date(),
-    })),
-  });
+  return {
+    slug: r.slug,
+    name: r.name,
+    nameKn: r.nameKn,
+    nameHi: r.nameHi,
+    short: r.short,
+    shortKn: r.shortKn,
+    shortHi: r.shortHi,
+    level: r.level,
+    website: r.website,
+    details,
+    autoAdded: r.autoAdded,
+    addedAt: r.addedAt.toISOString(),
+    sourceUrl: r.sourceUrl,
+  };
 }
 
 export async function GET() {
+  const hit = cache.get("all");
+  if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
+    return NextResponse.json(hit.data);
+  }
+
+  // background daily refresh (never blocks the read)
+  const stale = await isSchemeSyncStale().catch(() => false);
+  if (stale) {
+    void syncSchemes(false).catch(() => undefined);
+  }
+
   try {
-    await seedIfEmpty();
-    const rows = await db.govScheme.findMany({
-      orderBy: [{ level: "asc" }, { createdAt: "desc" }],
-      take: 100,
+    const rows = await db.scheme.findMany({
+      orderBy: [{ addedAt: "desc" }, { name: "asc" }],
     });
-    const schemes: SchemeApiItem[] = rows.map((r) => ({
-      id: r.slug,
-      level: r.level === "karnataka" ? "karnataka" : "central",
-      name: { en: r.nameEn, kn: r.nameKn, hi: r.nameHi },
-      short: { en: r.shortEn, kn: r.shortKn, hi: r.shortHi },
-      website: r.website,
-      eligibility: parseTriArray(r.eligibility, []),
-      benefits: parseTriArray(r.benefits, []),
-      documents: parseTriArray(r.documents, []),
-      applySteps: parseTriArray(r.applySteps, []),
-      source: r.source,
-      lastVerified: r.lastVerified.toISOString(),
-    }));
-    return NextResponse.json({ schemes, count: schemes.length });
+
+    // Fallback to curated seed if the table is empty (first boot / db error)
+    const items: SchemeApiItem[] =
+      rows.length > 0
+        ? rows.map(rowToItem)
+        : SCHEME_SEED.map(s =>
+            rowToItem({
+              slug: s.slug,
+              name: s.name,
+              nameKn: s.nameKn,
+              nameHi: s.nameHi,
+              short: s.short,
+              shortKn: s.shortKn,
+              shortHi: s.shortHi,
+              level: s.level,
+              website: s.website,
+              details: JSON.stringify(s.details),
+              autoAdded: false,
+              addedAt: new Date(),
+              sourceUrl: "",
+            })
+          );
+
+    const sync = await getLastSchemeSync();
+    const payload = {
+      schemes: items,
+      autoCount: items.filter(i => i.autoAdded).length,
+      sync: sync
+        ? { lastSyncAt: sync.lastSyncAt.toISOString(), lastStatus: sync.lastStatus, lastResult: sync.lastResult }
+        : null,
+    };
+    cache.set("all", { data: payload, ts: Date.now() });
+    return NextResponse.json(payload);
   } catch (err) {
     console.error("GET /api/schemes failed:", err);
-    // Static fallback so the section never breaks
-    const schemes: SchemeApiItem[] = SCHEMES.map((s) => ({
-      id: s.id,
-      level: s.level,
-      name: s.name,
-      short: s.short,
-      website: s.website,
-      eligibility: s.eligibility,
-      benefits: s.benefits,
-      documents: s.documents,
-      applySteps: s.applySteps,
-      source: "curated",
-      lastVerified: new Date().toISOString(),
-    }));
-    return NextResponse.json({ schemes, count: schemes.length, fallback: true });
+    return NextResponse.json({ error: "schemes_unavailable" }, { status: 502 });
   }
 }

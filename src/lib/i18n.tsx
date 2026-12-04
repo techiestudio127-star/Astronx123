@@ -26,8 +26,9 @@ const dict = {
     en: "Your Intelligent Farming Partner – From Seed to Market",
   },
   navHome: { kn: "ಮುಖಪುಟ", hi: "होम", en: "Home" },
+  goHome: { kn: "ಹಿಂದಿರುಗಿ", hi: "वापस जाएं", en: "Go back" },
   navFarm: { kn: "ನನ್ನ ಹೊಲ", hi: "मेरा खेत", en: "My Farm" },
-  navAssistant: { kn: "ಸಹಾಯಕ", hi: "सहायक", en: "Assistant" },
+  navAssistant: { kn: "AgriBot", hi: "AgriBot", en: "AgriBot" },
   navMarket: { kn: "ಮಾರುಕಟ್ಟೆ", hi: "बाज़ार", en: "Market" },
   navProfile: { kn: "ಪ್ರೊಫೈಲ್", hi: "प्रोफ़ाइल", en: "Profile" },
   // Common

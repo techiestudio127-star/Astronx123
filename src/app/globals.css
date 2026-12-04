@@ -155,6 +155,12 @@
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
+  /* Adaptive weather forecast grid: columns follow --fc-cols (set inline) */
+  @media (min-width: 768px) {
+    .fc-grid {
+      grid-template-columns: repeat(var(--fc-cols, 7), minmax(0, 1fr));
+    }
+  }
 }
 
 /* Print styles for Farm Report PDF export */
@@ -175,5 +181,198 @@
   }
   @page {
     margin: 12mm;
+  }
+}
+
+/* ============================================================
+   KrishiMitra living farm scene (landing hero animation)
+   The scene appears directly (no drawing phase) and runs
+   continuously: flowing water, sprinkler spray, birds, sun,
+   clouds, swaying plants, pump vibration.
+   ============================================================ */
+.km-scene-wrap {
+  animation: km-in 0.5s ease-out both;
+  filter: drop-shadow(0 16px 34px rgb(0 0 0 / 0.28));
+}
+@keyframes km-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* water flowing along streams / spray arcs */
+.km-flow {
+  stroke-dasharray: 10 14;
+  animation: km-flow 0.4s linear infinite;
+}
+@keyframes km-flow {
+  to { stroke-dashoffset: -24; }
+}
+.km-flow-lg {
+  stroke-dasharray: 15 19;
+  animation: km-flow-lg 0.5s linear infinite;
+}
+@keyframes km-flow-lg {
+  to { stroke-dashoffset: -34; }
+}
+
+/* soft pulsing glow (sun, mist, foam) */
+.km-pulse {
+  animation: km-pulse 4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes km-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.km-mist {
+  animation: km-mist 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes km-mist {
+  0%, 100% { transform: scale(1); opacity: 0.45; }
+  50% { transform: scale(1.25); opacity: 0.7; }
+}
+
+/* sun rays slow spin */
+.km-spin {
+  animation: km-spin 45s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes km-spin {
+  to { transform: rotate(360deg); }
+}
+/* sun rays slower spin (rectangular hero) */
+.km-spin-slow {
+  animation: km-spin 70s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* gentle back-and-forth cloud drift (inner group only - no transform clash) */
+.km-drift {
+  animation: km-drift 24s ease-in-out infinite;
+}
+@keyframes km-drift {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(20px, 2px); }
+}
+
+/* plants swaying in the breeze */
+.km-sway {
+  animation: km-sway 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes km-sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+.km-sway-slow {
+  animation: km-sway-slow 7s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes km-sway-slow {
+  0%, 100% { transform: rotate(-1.2deg); }
+  50% { transform: rotate(1.2deg); }
+}
+
+/* water landing ripples */
+.km-ripple {
+  animation: km-ripple 1.7s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes km-ripple {
+  0% { transform: scale(0.35); opacity: 0.85; }
+  75% { transform: scale(1.6); opacity: 0; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* splash droplets popping out of an impact point */
+.km-pop {
+  animation: km-pop 0.9s ease-out infinite;
+  transform-box: fill-box;
+}
+@keyframes km-pop {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 0.95; }
+  100% { transform: translate(var(--dx, 6px), var(--dy, -14px)); opacity: 0; }
+}
+
+/* pump running vibration (subtle) */
+.km-vib {
+  animation: km-vib 0.4s linear infinite;
+}
+@keyframes km-vib {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(0.7px, -0.4px); }
+  75% { transform: translate(-0.7px, 0.4px); }
+}
+
+/* sparkles shimmering inside the sprinkler spray */
+.km-twinkle {
+  animation: km-twinkle 1.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes km-twinkle {
+  0%, 100% { transform: scale(0.4); opacity: 0; }
+  50% { transform: scale(1.15); opacity: 0.95; }
+}
+
+/* clouds gently bobbing up and down (nested inside km-drift) */
+.km-bob {
+  animation: km-bob 6s ease-in-out infinite;
+}
+@keyframes km-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+/* alternating sun-ray shimmer (opacity only) */
+.km-shimmer {
+  animation: km-shimmer 3.2s ease-in-out infinite;
+}
+@keyframes km-shimmer {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.3; }
+}
+
+/* soft sunlight sheen sweeping across the whole scene */
+.km-sheen {
+  animation: km-sheen 9s ease-in-out infinite;
+}
+@keyframes km-sheen {
+  0% { transform: translateX(-380px) skewX(-14deg); opacity: 0; }
+  12% { opacity: 0.14; }
+  50% { opacity: 0.14; }
+  62% { transform: translateX(1340px) skewX(-14deg); opacity: 0; }
+  100% { transform: translateX(1340px) skewX(-14deg); opacity: 0; }
+}
+
+/* butterfly wings flapping */
+.km-wing-l {
+  animation: km-flap 0.3s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 100% 50%;
+}
+.km-wing-r {
+  animation: km-flap 0.3s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+}
+@keyframes km-flap {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .km-scene-wrap,
+  .km-scene-wrap * {
+    animation: none !important;
   }
 }

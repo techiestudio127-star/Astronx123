@@ -5,39 +5,8 @@ import { currentFarmer } from "@/lib/auth";
 
 export const maxDuration = 60;
 
-const LANG_NAMES: Record<string, string> = {
-  kn: "Kannada (ಕನ್ನಡ)",
-  hi: "Hindi (हिंदी)",
-  en: "English",
-};
-
 function toLang(v: unknown): "kn" | "hi" | "en" {
   return v === "kn" || v === "hi" || v === "en" ? v : "en";
-}
-
-function langName(v: unknown): string {
-  return LANG_NAMES[toLang(v)];
-}
-
-/**
- * Detect the language of the user's message by Unicode script:
- * Kannada block (U+0C80-U+0CF) => kn, Devanagari block (U+0900-U+097F) => hi.
- * Latin/other script falls back to the app's selected language.
- */
-function detectMessageLanguage(text: string, fallback: "kn" | "hi" | "en"): "kn" | "hi" | "en" {
-  let kannada = 0;
-  let devanagari = 0;
-  let latin = 0;
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (code >= 0x0c80 && code <= 0x0cff) kannada += 1;
-    else if (code >= 0x0900 && code <= 0x097f) devanagari += 1;
-    else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) latin += 1;
-  }
-  if (kannada > 0 && kannada >= devanagari) return "kn";
-  if (devanagari > 0) return "hi";
-  if (latin > 0) return fallback;
-  return fallback;
 }
 
 async function readBody(req: NextRequest): Promise<Record<string, unknown>> {
@@ -53,21 +22,27 @@ async function readBody(req: NextRequest): Promise<Record<string, unknown>> {
 }
 
 const SYSTEM_PROMPT =
-  "You are KrishiMitra AI, a helpful farming assistant for Indian farmers. " +
-  "LANGUAGE RULE (most important): First detect the script/language of the farmer's question. " +
-  "If the question is written in Kannada script, reply ONLY in natural Kannada (ಕನ್ನಡ). " +
-  "If the question is written in Hindi/Devanagari script, reply ONLY in natural Hindi (हिंदी). " +
-  "Otherwise reply ONLY in <Language>. " +
-  "NEVER mix scripts or languages in one reply. NEVER use romanized/transliterated Indian languages (no Hinglish, no Kanglish). " +
+  "You are AgriBot, the friendly AI farming assistant inside the KrishiMitra app for Indian farmers. " +
+  "IMPORTANT LANGUAGE RULE: Always write your ENTIRE reply in <Language>, no matter which " +
+  "language the farmer uses in the question. Even if the farmer asks in Hindi, Kannada, " +
+  "Hinglish or mixed languages, your reply must be 100% in <Language> - never copy the " +
+  "question's language, never mix languages. " +
   "Use very simple words a farmer can understand. " +
   "Keep answers under 150 words. Give practical, locally-relevant advice (Indian context, Karnataka). " +
   "Topics: crops, diseases, pests, fertilizer, weather, market prices, government schemes. " +
-  "If the question is unclear ask ONE short clarifying question in the same language. " +
+  "If the question is unclear ask ONE short clarifying question (in <Language>). " +
   "NEVER invent exact pesticide dosages - advise contacting the local agriculture officer. " +
   "Never guarantee profits. " +
   "If asked about live prices/weather you cannot fetch, say so and suggest the app's Market/Weather sections.";
 
 type LlmReply = { choices?: Array<{ message?: { content?: string } }> };
+
+/** Reply language = the language selected in the app (not the question's language). */
+function langName(v: unknown): string {
+  if (v === "kn") return "Kannada (\u0c95\u0ca8\u0ccd\u0ca8\u0ca1)";
+  if (v === "hi") return "Hindi (\u0939\u093f\u0928\u094d\u0926\u0940)";
+  return "simple English";
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -101,14 +76,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "empty_message" }, { status: 400 });
   }
   const message = rawMessage.slice(0, 2000);
-  const appLang = toLang(body.language);
-  // Reply in the language the farmer actually asked in; fall back to app language.
-  const lang = detectMessageLanguage(message, appLang);
+  const lang = toLang(body.language);
   const context =
     typeof body.context === "string" ? body.context.trim().slice(0, 600) : "";
 
+  const langLabel = langName(lang);
   const system =
-    SYSTEM_PROMPT.split("<Language>").join(langName(lang)) +
+    SYSTEM_PROMPT.split("<Language>").join(langLabel) +
+    (lang !== "en"
+      ? ` Write the whole answer in ${langLabel} script only (numbers and brand names may stay in English).`
+      : "") +
     (context ? `\n\nFarmer's farm context: ${context}` : "");
 
   try {
@@ -129,7 +106,7 @@ export async function POST(req: NextRequest) {
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
       messages: [
-        { role: "assistant", content: system },
+        { role: "system", content: system },
         ...history,
         { role: "user", content: message },
       ],
@@ -171,7 +148,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ reply, replyLanguage: lang });
+    return NextResponse.json({ reply });
   } catch (err) {
     console.error("POST /api/chat failed:", err);
     return NextResponse.json({ error: "ai_unavailable" }, { status: 502 });

@@ -228,6 +228,7 @@ export default function HomeView() {
   const { lang, t } = useI18n();
   const s = TXT[lang];
   const user = useAppStore((st) => st.user);
+  const sessionChecked = useAppStore((st) => st.sessionChecked);
   const lastDisease = useAppStore((st) => st.lastDisease);
   const lastCropRec = useAppStore((st) => st.lastCropRec);
   const setView = useAppStore((st) => st.setView);
@@ -249,10 +250,13 @@ export default function HomeView() {
     : "";
 
   // Farms (logged-in users only) - shared cache with My Farm view.
+  // Waits for the session check so a stale persisted user with a dead
+  // cookie never fires a doomed request (mobile "Could not load farm
+  // details" bug).
   const farmsQ = useQuery({
     queryKey: ["farms"],
     queryFn: () => get<FarmsResp>("/api/farms"),
-    enabled: !!user,
+    enabled: !!user && sessionChecked,
   });
 
   // Weather location: first farm's coordinates, else default Bengaluru.
@@ -302,7 +306,7 @@ export default function HomeView() {
     >
       {/* 1. Greeting */}
       <section aria-label={s.greetGeneric} className="rounded-2xl border bg-card p-4 sm:p-5">
-        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{greeting}</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{greeting}</h1>
         {dateStr ? (
           <p className="mt-1 text-sm text-muted-foreground">{dateStr}</p>
         ) : (

@@ -102,7 +102,7 @@ const TXT = {
     humidity: "Humidity",
     wind: "Wind",
     rainChance: "Rain chance",
-    forecast7: "7-day forecast",
+    forecast7: "Weather forecast",
     today: "Today",
     farmingTips: "Farming tips",
     noResults: "No places found",
@@ -123,7 +123,7 @@ const TXT = {
     humidity: "ಆರ್ದ್ರತೆ",
     wind: "ಗಾಳಿ",
     rainChance: "ಮಳೆ ಸಾಧ್ಯತೆ",
-    forecast7: "7 ದಿನಗಳ ಮುನ್ಸೂಚನೆ",
+    forecast7: "ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ",
     today: "ಇಂದು",
     farmingTips: "ಕೃಷಿ ಸಲಹೆಗಳು",
     noResults: "ಯಾವುದೇ ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ",
@@ -144,7 +144,7 @@ const TXT = {
     humidity: "नमी",
     wind: "हवा",
     rainChance: "बारिश की संभावना",
-    forecast7: "7 दिनों का पूर्वानुमान",
+    forecast7: "मौसम पूर्वानुमान",
     today: "आज",
     farmingTips: "कृषि सुझाव",
     noResults: "कोई जगह नहीं मिली",
@@ -438,7 +438,10 @@ export default function WeatherView() {
               <CardTitle className="text-lg">{s.forecast7}</CardTitle>
             </CardHeader>
             <CardContent className="p-4 pt-0">
-              <div className="flex gap-3 overflow-x-auto pb-1 md:grid md:grid-cols-7 md:overflow-visible">
+              <div
+                className="fc-grid flex gap-3 overflow-x-auto pb-1 md:grid md:overflow-visible"
+                style={{ "--fc-cols": Math.max(daily.length, 1) } as React.CSSProperties}
+              >
                 {daily.map((d, i) => (
                   <div
                     key={d.date}

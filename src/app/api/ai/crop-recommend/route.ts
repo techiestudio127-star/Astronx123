@@ -163,7 +163,7 @@ function parseCrops(data: unknown): { crops: CropOut[]; assumptions: string[]; d
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const obj = data as Record<string, unknown>;
   const rawCrops = obj.crops;
-  if (!Array.isArray(rawCrops) || rawCrops.length < 1 || rawCrops.length > 3) return null;
+  if (!Array.isArray(rawCrops) || rawCrops.length < 1 || rawCrops.length > 5) return null;
   const crops: CropOut[] = [];
   for (const rc of rawCrops) {
     if (!rc || typeof rc !== "object" || Array.isArray(rc)) return null;
@@ -267,7 +267,7 @@ export async function POST(req: NextRequest) {
 
   const system = SYSTEM_PROMPT.split("<Lang>").join(langTxt);
   const userPrompt = [
-    "Recommend the best crops for this farmer. Return EXACTLY 3 crops ranked by suitability (highest first, suitability 0-100).",
+    "Recommend the best crops for this farmer. Return EXACTLY 5 crops ranked by suitability (highest first, suitability 0-100).",
     "risks: 2-3 items each; tips: 2-4 items each; assumptions: 3-4 items.",
     `All descriptive strings must be written in ${langTxt} ONLY (except "name" in English, "nameKn" in Kannada script, "nameHi" in Hindi script).`,
     "",

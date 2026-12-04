@@ -49,7 +49,7 @@ const TXT = {
       "Raitha Samparka Kendra (RSK) at your taluk, Gram Panchayat office, Krishi Mithra.",
     findSteps: "How to find them: ask at the taluk office, or ask fellow farmers.",
     footer:
-      "Numbers verified from public government sources, December 2024. In life-threatening emergencies always call 108 first.",
+      "Numbers verified from public government sources. In life-threatening emergencies always call 108 first.",
   },
   kn: {
     title: "ಕೃಷಿ ತುರ್ತು ಸಹಾಯ",
@@ -61,7 +61,7 @@ const TXT = {
     localHelpBody: "ನಿಮ್ಮ ತಾಲೂಕಿನ ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರ (ಆರ್‌ಎಸ್‌ಕೆ), ಗ್ರಾಮ ಪಂಚಾಯತಿ ಕಚೇರಿ, ಕೃಷಿ ಮಿತ್ರ.",
     findSteps: "ಹೇಗೆ ಹುಡುಕುವುದು: ತಾಲೂಕು ಕಚೇರಿಯಲ್ಲಿ ಕೇಳಿ, ಅಥವಾ ಇತರ ರೈತರಲ್ಲಿ ಕೇಳಿ.",
     footer:
-      "ಸಂಖ್ಯೆಗಳನ್ನು ಸಾರ್ವಜನಿಕ ಸರ್ಕಾರಿ ಮೂಲಗಳಿಂದ ಡಿಸೆಂಬರ್ 2024 ರಲ್ಲಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ. ಜೀವಕ್ಕೆ ಅಪಾಯವಿರುವ ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಲ್ಲಿ ಯಾವಾಗಲೂ ಮೊದಲು 108 ಗೆ ಕರೆ ಮಾಡಿ.",
+      "ಸಂಖ್ಯೆಗಳನ್ನು ಸಾರ್ವಜನಿಕ ಸರ್ಕಾರಿ ಮೂಲಗಳಿಂದ ದೃಢೀಕರಿಸಲಾಗಿದೆ. ಜೀವಕ್ಕೆ ಅಪಾಯವಿರುವ ತುರ್ತು ಪರಿಸ್ಥಿತಿಯಲ್ಲಿ ಯಾವಾಗಲೂ ಮೊದಲು 108 ಗೆ ಕರೆ ಮಾಡಿ.",
   },
   hi: {
     title: "कृषि आपात सहायता",
@@ -73,7 +73,7 @@ const TXT = {
     localHelpBody: "आपकी तहसील का रैथा संपर्क केंद्र (RSK), ग्राम पंचायत कार्यालय, कृषि मित्र.",
     findSteps: "कैसे खोजें: तहसील कार्यालय में पूछें, या अन्य किसानों से पूछें.",
     footer:
-      "नंबर सार्वजनिक सरकारी स्रोतों से दिसंबर 2024 में सत्यापित हैं। जानलेवा आपात स्थिति में हमेशा पहले 108 पर कॉल करें.",
+      "नंबर सार्वजनिक सरकारी स्रोतों से सत्यापित हैं। जानलेवा आपात स्थिति में हमेशा पहले 108 पर कॉल करें.",
   },
 } as const;
 
@@ -95,8 +95,8 @@ const HELPLINES: Helpline[] = [
   },
   {
     number: "1077",
-    name: { en: "Karnataka State Helpline", kn: "ಕರ್ನಾಟಕ ರಾಜ್ಯ ಸಹಾಯವಾಣಿ", hi: "कर्नाटक राज्य हेल्पलाइन" },
-    note: { en: "State disaster helpline. 24x7", kn: "ರಾಜ್ಯ ವಿಪತ್ತು ಸಹಾಯವಾಣಿ. 24 ಗಂಟೆ", hi: "राज्य आपदा हेल्पलाइन। 24x7" },
+    name: { en: "Disaster Helpline (State)", kn: "ವಿಪತ್ತು ಸಹಾಯವಾಣಿ (ರಾಜ್ಯ)", hi: "आपदा हेल्पलाइन (राज्य)" },
+    note: { en: "District disaster helpline. 24x7", kn: "ಜಿಲ್ಲಾ ವಿಪತ್ತು ಸಹಾಯವಾಣಿ. 24 ಗಂಟೆ", hi: "जिला आपदा हेल्पलाइन। 24x7" },
   },
   {
     number: "100",
@@ -175,7 +175,7 @@ const GUIDES: SituationGuide[] = [
 ];
 
 export default function EmergencyView() {
-  const { lang, t } = useI18n();
+  const { lang } = useI18n();
   const s = TXT[lang];
 
   const primary = HELPLINES.find((h) => h.primary);

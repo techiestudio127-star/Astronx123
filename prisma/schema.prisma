@@ -116,48 +116,57 @@ model SavedMarket {
   createdAt DateTime @default(now())
 }
 
-// ============ Live data sync models ============
+// ============ KrishiMitra Live Data Sync Models ============
 
-/// AGMARKNET mandi price snapshot, one row per (commodity, market, priceDate).
-/// Accumulates daily via /api/market/sync so history grows automatically.
-model MarketPriceRecord {
-  id         String   @id @default(cuid())
-  commodity  String
-  market     String
-  district   String
-  state      String   @default("Karnataka")
-  minPrice   Float
-  maxPrice   Float
-  modalPrice Float
-  unit       String   @default("₹/quintal")
-  priceDate  String // YYYY-MM-DD (AGMARKNET arrival date)
-  source     String   @default("AGMARKNET")
-  fetchedAt  DateTime @default(now())
+/// One mandi price observation for one commodity at one market on one date.
+/// Rows accumulate daily from the auto-sync engine, giving a permanent
+/// history of today's + previous days' prices.
+model PriceRecord {
+  id        String   @id @default(cuid())
+  crop      String
+  market    String
+  district  String
+  state     String   @default("Karnataka")
+  min       Float
+  max       Float
+  modal     Float
+  unit      String   @default("₹/quintal")
+  priceDate String // YYYY-MM-DD (IST date of the mandi price)
+  source    String   @default("AGMARKNET")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@unique([commodity, market, priceDate])
-  @@index([commodity, priceDate])
+  @@unique([crop, market, priceDate])
+  @@index([crop, priceDate])
   @@index([priceDate])
 }
 
-/// Government scheme, refreshed daily by /api/schemes/sync (LLM-assisted).
-/// Existing schemes are preserved; new ones are added automatically.
-model GovScheme {
-  id           String   @id @default(cuid())
-  slug         String   @unique
-  level        String   @default("central") // central | karnataka
-  nameEn       String
-  nameKn       String
-  nameHi       String
-  shortEn      String
-  shortKn      String
-  shortHi      String
-  website      String   @default("")
-  eligibility  String // JSON string array of {en,kn,hi}
-  benefits     String // JSON string array of {en,kn,hi}
-  documents    String // JSON string array of {en,kn,hi}
-  applySteps   String // JSON string array of {en,kn,hi}
-  source       String   @default("curated") // curated | ai-refresh
-  lastVerified DateTime @default(now())
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+/// Government scheme entry. Seeded with a curated baseline and enriched
+/// daily by the auto-sync engine, which appends newly launched schemes.
+model Scheme {
+  id          String   @id @default(cuid())
+  slug        String   @unique // stable identity for dedupe (name-based)
+  name        String
+  nameKn      String   @default("")
+  nameHi      String   @default("")
+  short       String   @default("")
+  shortKn     String   @default("")
+  shortHi     String   @default("")
+  level       String   @default("central") // central | karnataka | state
+  website     String   @default("")
+  details     String   @default("[]") // JSON: {eligibility[], benefits[], documents[], applySteps[]} trilingual
+  source      String   @default("curated") // curated | myscheme | web
+  sourceUrl   String   @default("")
+  autoAdded   Boolean  @default(false)
+  addedAt     DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Bookkeeping for periodic background syncs (prices, schemes, ...).
+model SyncState {
+  id         String   @id @default(cuid())
+  key        String   @unique // "market-prices" | "govt-schemes"
+  lastSyncAt DateTime @default(now())
+  lastResult String   @default("") // human-readable summary of last sync
+  lastStatus String   @default("ok") // ok | partial | failed
 }

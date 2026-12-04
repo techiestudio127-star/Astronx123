@@ -44,8 +44,8 @@ chmod +x "$FAKE_BIN/bun"
 export PATH="$FAKE_BIN:$PATH"
 export DB_PUSH_CALLS="$TEST_ROOT/db-push-calls"
 
-# When there is no Preview database, only initialize an empty database in the
-# deployment output; do not modify the project directory.
+# When there is no Preview database, only an empty database should be initialized in the
+# build artifact, without touching the project directory.
 EMPTY_PROJECT="$TEST_ROOT/empty-project"
 EMPTY_BUILD="$TEST_ROOT/empty-build"
 mkdir -p "$EMPTY_PROJECT"
@@ -57,8 +57,8 @@ test -f "$EMPTY_BUILD/db/custom.db"
 test "$(cat "$EMPTY_BUILD/db/custom.db")" = "initialized"
 test ! -e "$EMPTY_PROJECT/db/custom.db"
 
-# When a Preview database exists, preserve its data and sibling files, then run
-# a schema sync against the output.
+# When a Preview database exists, its data and sibling files should be preserved, then the
+# schema sync should run against the artifact.
 EXISTING_PROJECT="$TEST_ROOT/existing-project"
 EXISTING_BUILD="$TEST_ROOT/existing-build"
 mkdir -p "$EXISTING_PROJECT/db"

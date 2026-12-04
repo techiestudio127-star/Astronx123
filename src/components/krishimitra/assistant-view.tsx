@@ -10,8 +10,6 @@ import {
   Send,
   Square,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -152,11 +150,11 @@ function fmtTime(at: number, lang: Lang): string {
 
 const TXT = {
   en: {
-    title: "AI Assistant",
+    title: "AgriBot",
     subtitle: "Ask by voice or text",
     welcome:
-      "Namaskar! I am your KrishiMitra AI assistant. Ask me about crops, plant diseases, fertilizer, weather or market prices - type or tap the mic.",
-    thinking: "Assistant is thinking...",
+      "Namaskar! I am AgriBot, your farming friend. Ask me about crops, plant diseases, fertilizer, weather or market prices - type or tap the mic.",
+    thinking: "AgriBot is thinking...",
     loginNote: "Login to keep your conversation history",
     placeholder: "Type your question...",
     micHint: "Voice needs microphone permission - typing works too",
@@ -172,7 +170,6 @@ const TXT = {
     clearDesc: "All messages will be deleted. This cannot be undone.",
     clearAction: "Clear",
     clearAria: "Clear conversation",
-    ttsAria: "Toggle voice replies",
     sendAria: "Send message",
     speakAria: "Tap to speak your question",
     stopAria: "Stop and send",
@@ -186,11 +183,11 @@ const TXT = {
     ],
   },
   kn: {
-    title: "AI ಸಹಾಯಕ",
+    title: "AgriBot",
     subtitle: "ಧ್ವನಿ ಅಥವಾ ಬರಹದ ಮೂಲಕ ಕೇಳಿ",
     welcome:
-      "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ಕೃಷಿಮಿತ್ರ AI ಸಹಾಯಕ. ಬೆಳೆಗಳು, ಸಸ್ಯ ರೋಗಗಳು, ಗೊಬ್ಬರ, ಹವಾಮಾನ ಅಥವಾ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳ ಬಗ್ಗೆ ಕೇಳಿ - ಬರೆಯಿರಿ ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ.",
-    thinking: "ಸಹಾಯಕ ಯೋಚಿಸುತ್ತಿದೆ...",
+      "ನಮಸ್ಕಾರ! ನಾನು AgriBot, ನಿಮ್ಮ ಕೃಷಿ ಸ್ನೇಹಿತ. ಬೆಳೆಗಳು, ಸಸ್ಯ ರೋಗಗಳು, ಗೊಬ್ಬರ, ಹವಾಮಾನ ಅಥವಾ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳ ಬಗ್ಗೆ ಕೇಳಿ - ಬರೆಯಿರಿ ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ.",
+    thinking: "AgriBot ಯೋಚಿಸುತ್ತಿದೆ...",
     loginNote: "ನಿಮ್ಮ ಸಂಭಾಷಣೆಯ ಇತಿಹಾಸ ಉಳಿಸಲು ಲಾಗಿನ್ ಮಾಡಿ",
     placeholder: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಬರೆಯಿರಿ...",
     micHint: "ಧ್ವನಿಗೆ ಮೈಕ್ ಅನುಮತಿ ಬೇಕು - ಬರೆಯುವುದು ಸಹ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
@@ -207,7 +204,6 @@ const TXT = {
       "ಎಲ್ಲಾ ಸಂದೇಶಗಳು ಅಳಿಸಲಾಗುತ್ತದೆ. ಇದನ್ನು ರದ್ದು ಮಾಡಲಾಗುವುದಿಲ್ಲ.",
     clearAction: "ತೆರವುಗೊಳಿಸಿ",
     clearAria: "ಸಂಭಾಷಣೆ ತೆರವುಗೊಳಿಸಿ",
-    ttsAria: "ಧ್ವನಿ ಉತ್ತರ ಆನ್/ಆಫ್ ಮಾಡಿ",
     sendAria: "ಸಂದೇಶ ಕಳುಹಿಸಿ",
     speakAria: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಹೇಳಲು ಒತ್ತಿ",
     stopAria: "ನಿಲ್ಲಿಸಿ ಮತ್ತು ಕಳುಹಿಸಿ",
@@ -221,11 +217,11 @@ const TXT = {
     ],
   },
   hi: {
-    title: "AI सहायक",
+    title: "AgriBot",
     subtitle: "आवाज़ या टेक्स्ट से पूछें",
     welcome:
-      "नमस्कार! मैं आपका कृषिमित्र AI सहायक हूँ। फसलें, पौधों की बीमारियाँ, खाद, मौसम या मंडी भाव के बारे में पूछें - टाइप करें या माइक दबाएँ।",
-    thinking: "सहायक सोच रहा है...",
+      "नमस्कार! मैं AgriBot, आपका कृषि मित्र हूँ। फसलें, पौधों की बीमारियाँ, खाद, मौसम या मंडी भाव के बारे में पूछें - टाइप करें या माइक दबाएँ।",
+    thinking: "AgriBot सोच रहा है...",
     loginNote: "अपनी बातचीत का इतिहास सहेजने के लिए लॉगिन करें",
     placeholder: "अपना सवाल लिखें...",
     micHint: "आवाज़ के लिए माइक की अनुमति चाहिए - टाइपिंग भी काम करती है",
@@ -241,7 +237,6 @@ const TXT = {
     clearDesc: "सभी संदेश हट जाएंगे. इसे वापस नहीं किया जा सकता.",
     clearAction: "साफ़ करें",
     clearAria: "बातचीत साफ़ करें",
-    ttsAria: "आवाज़ में जवाब चालू/बंद करें",
     sendAria: "संदेश भेजें",
     speakAria: "अपना सवाल बोलने के लिए दबाएँ",
     stopAria: "रोकें और भेजें",
@@ -376,7 +371,6 @@ export default function AssistantView() {
   const [recordingState, setRecordingState] = useState<
     "idle" | "recording" | "processing"
   >("idle");
-  const [ttsEnabled, setTtsEnabled] = useState(true);
   const [micMode, setMicMode] = useState<"speech" | "recorder" | null>(null);
 
   /* refs */
@@ -390,28 +384,13 @@ export default function AssistantView() {
   const recognitionRef = useRef<RecognitionLike | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const farmsCtxRef = useRef<FarmSummary[] | null | undefined>(undefined);
   const langRef = useRef(lang);
-  const ttsEnabledRef = useRef(ttsEnabled);
   const sendMessageRef = useRef<(text: string) => void>(() => undefined);
 
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
-  useEffect(() => {
-    ttsEnabledRef.current = ttsEnabled;
-  }, [ttsEnabled]);
-
-  /* persisted TTS preference */
-  useEffect(() => {
-    try {
-      const v = window.localStorage.getItem("km-tts");
-      if (v !== null) setTtsEnabled(v === "1");
-    } catch {
-      // storage unavailable
-    }
-  }, []);
 
   /* voice-input capability detection (Tier 1 / Tier 2) */
   useEffect(() => {
@@ -489,112 +468,10 @@ export default function AssistantView() {
       recorderRef.current = null;
       streamRef.current?.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
-      try {
-        audioRef.current?.pause();
-      } catch {
-        // noop
-      }
-      audioRef.current = null;
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // noop
-        }
-      }
       pendingRef.current = false;
       listeningRef.current = false;
     };
   }, []);
-
-  /* ---------------------------------------------------------------- */
-  /* Speech output (TTS)                                               */
-  /* ---------------------------------------------------------------- */
-
-  function stopSpeaking() {
-    try {
-      audioRef.current?.pause();
-    } catch {
-      // noop
-    }
-    audioRef.current = null;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // noop
-      }
-    }
-  }
-
-  /** Browser speechSynthesis fallback when SDK TTS cannot speak the language. */
-  function browserSpeak(text: string, langOverride?: Lang) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const synth = window.speechSynthesis;
-    try {
-      synth.cancel();
-    } catch {
-      // noop
-    }
-    const utter = new SpeechSynthesisUtterance(text);
-    const l = langOverride ?? langRef.current;
-    const locale = l === "kn" ? "kn-IN" : l === "hi" ? "hi-IN" : "en-IN";
-    utter.lang = locale;
-    utter.rate = 0.95;
-    const prefix = locale.slice(0, 2).toLowerCase();
-    const voices = synth.getVoices();
-    const norm = voices.map((v) => ({
-      voice: v,
-      code: v.lang.replace("_", "-").toLowerCase(),
-    }));
-    const voice =
-      norm.find((x) => x.code === locale.toLowerCase())?.voice ??
-      norm.find((x) => x.code.startsWith(prefix))?.voice;
-    if (voice) utter.voice = voice;
-    synth.speak(utter);
-  }
-
-  /** Speak a reply: SDK TTS audio first, browser synthesis as fallback. */
-  async function speak(text: string, langOverride?: Lang) {
-    stopSpeaking();
-    const trimmed = text.slice(0, 2000);
-    if (!trimmed) return;
-    const speakLang = langOverride ?? langRef.current;
-    try {
-      const res = await post<{
-        audioBase64?: string;
-        mime?: string;
-        fallback?: boolean;
-      }>("/api/ai/tts", { text: trimmed, language: speakLang });
-      if (!aliveRef.current) return;
-      if (res.audioBase64) {
-        const audio = new Audio(
-          `data:${res.mime ?? "audio/mpeg"};base64,${res.audioBase64}`
-        );
-        audioRef.current = audio;
-        try {
-          await audio.play();
-        } catch {
-          // autoplay blocked / interrupted: ignore
-        }
-        return;
-      }
-      if (res.fallback) browserSpeak(trimmed, speakLang);
-    } catch {
-      // TTS is best-effort; never block the chat flow
-    }
-  }
-
-  function toggleTts() {
-    const next = !ttsEnabled;
-    setTtsEnabled(next);
-    try {
-      window.localStorage.setItem("km-tts", next ? "1" : "0");
-    } catch {
-      // storage unavailable
-    }
-    if (!next) stopSpeaking();
-  }
 
   /* ---------------------------------------------------------------- */
   /* Farm context (cached once per session)                            */
@@ -660,7 +537,6 @@ export default function AssistantView() {
     pendingRef.current = true;
     setPending(true);
     setInput("");
-    stopSpeaking(); // new message stops any playing answer
 
     const userMsg: ChatMsg = {
       id: uid(),
@@ -679,7 +555,7 @@ export default function AssistantView() {
 
     const context = await buildContext();
     try {
-      const res = await post<{ reply: string; replyLanguage?: Lang }>("/api/chat", {
+      const res = await post<{ reply: string }>("/api/chat", {
         message: trimmed,
         language: langRef.current,
         context,
@@ -692,7 +568,6 @@ export default function AssistantView() {
         content: reply,
         at: Date.now(),
       });
-      if (ttsEnabledRef.current) void speak(reply, res.replyLanguage);
     } catch {
       replacePlaceholder({
         id: placeholder.id,
@@ -719,7 +594,6 @@ export default function AssistantView() {
   }
 
   async function clearHistory() {
-    stopSpeaking();
     setMessages([makeWelcome(langRef.current)]);
     if (user) {
       try {
@@ -940,20 +814,6 @@ export default function AssistantView() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-full"
-            onClick={toggleTts}
-            aria-label={s.ttsAria}
-            aria-pressed={ttsEnabled}
-          >
-            {ttsEnabled ? (
-              <Volume2 className="h-5 w-5" aria-hidden />
-            ) : (
-              <VolumeX className="h-5 w-5" aria-hidden />
-            )}
-          </Button>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button

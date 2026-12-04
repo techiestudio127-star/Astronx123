@@ -3,7 +3,7 @@
 # Configuration
 DIST_DIR="./mini-services-dist"
 
-# Holds the PIDs of all child processes
+# Store the PIDs of all child processes
 pids=""
 
 # Cleanup function: gracefully shut down all services
@@ -11,7 +11,7 @@ cleanup() {
     echo ""
     echo "🛑 Shutting down all services..."
 
-    # Send SIGTERM to every child process
+    # Send a SIGTERM signal to all child processes
     for pid in $pids; do
         if kill -0 "$pid" 2>/dev/null; then
             service_name=$(ps -p "$pid" -o comm= 2>/dev/null || echo "unknown")
@@ -20,25 +20,25 @@ cleanup() {
         fi
     done
 
-    # Wait for all processes to exit (at most 5 seconds)
+    # Wait for all processes to exit (wait at most 5 seconds)
     sleep 1
     for pid in $pids; do
         if kill -0 "$pid" 2>/dev/null; then
-            # If still running, wait up to 4 more seconds
+            # If still running, wait at most 4 seconds
             timeout=4
             while [ $timeout -gt 0 ] && kill -0 "$pid" 2>/dev/null; do
                 sleep 1
                 timeout=$((timeout - 1))
             done
-            # If it is still running, force kill
+            # If still running, force stop
             if kill -0 "$pid" 2>/dev/null; then
-                echo "   Force killing process $pid..."
+                echo "   Force stopping process $pid..."
                 kill -KILL "$pid" 2>/dev/null
             fi
         fi
     done
 
-    echo "✅ All services stopped"
+    echo "✅ All services have been stopped"
 }
 
 main() {
@@ -62,18 +62,18 @@ main() {
         fi
     done
 
-    # Count the service files
+    # Count the number of service files
     service_count=0
     for file in $service_files; do
         service_count=$((service_count + 1))
     done
 
     if [ $service_count -eq 0 ]; then
-        echo "ℹ️  No mini service files found"
+        echo "ℹ️  No mini service files were found"
         return
     fi
 
-    echo "📦 Found $service_count service(s), starting..."
+    echo "📦 Found $service_count service(s); starting..."
     echo ""
 
     # Start each service
@@ -90,7 +90,7 @@ main() {
             pids="$pids $pid"
         fi
 
-        # Wait briefly and check whether the process actually started
+        # Wait briefly to check whether the process started successfully
         sleep 0.5
         if ! kill -0 "$pid" 2>/dev/null; then
             echo "❌ $service_name failed to start"
@@ -101,7 +101,7 @@ main() {
         fi
     done
 
-    # Count the running services
+    # Count the number of running services
     running_count=0
     for pid in $pids; do
         if kill -0 "$pid" 2>/dev/null; then
@@ -110,7 +110,7 @@ main() {
     done
 
     echo ""
-    echo "🎉 All services started! $running_count service(s) running"
+    echo "🎉 All services have been started! $running_count service(s) are now running"
     echo ""
     echo "💡 Press Ctrl+C to stop all services"
     echo ""
@@ -120,3 +120,4 @@ main() {
 }
 
 main
+

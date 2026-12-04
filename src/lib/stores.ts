@@ -32,6 +32,9 @@ export interface FarmerInfo {
 
 interface AppState {
   lang: Lang;
+  /** true once the farmer explicitly picked a language on this device -
+   *  their choice then wins over the account language on every reload. */
+  langTouched: boolean;
   setLang: (l: Lang) => void;
 
   entered: boolean; // passed the landing page
@@ -42,6 +45,13 @@ interface AppState {
 
   user: FarmerInfo | null;
   setUser: (u: FarmerInfo | null) => void;
+
+  /** True once the /api/auth/me session check has completed on this load.
+   *  Farms queries wait for it so a stale persisted user with a dead session
+   *  cookie can never fire a doomed request (the mobile
+   *  "Could not load farm details" bug). */
+  sessionChecked: boolean;
+  setSessionChecked: (v: boolean) => void;
 
   online: boolean;
   setOnline: (v: boolean) => void;
@@ -57,7 +67,8 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       lang: "kn",
-      setLang: (lang) => set({ lang }),
+      langTouched: false,
+      setLang: (lang) => set({ lang, langTouched: true }),
 
       entered: false,
       setEntered: (entered) => set({ entered }),
@@ -67,6 +78,9 @@ export const useAppStore = create<AppState>()(
 
       user: null,
       setUser: (user) => set({ user }),
+
+      sessionChecked: false,
+      setSessionChecked: (sessionChecked) => set({ sessionChecked }),
 
       online: true,
       setOnline: (online) => set({ online }),
@@ -80,6 +94,7 @@ export const useAppStore = create<AppState>()(
       name: "krishimitra-app",
       partialize: (s) => ({
         lang: s.lang,
+        langTouched: s.langTouched,
         entered: s.entered,
         user: s.user,
         lastCropRec: s.lastCropRec,
@@ -93,7 +108,7 @@ export const useAppStore = create<AppState>()(
 export const VIEW_TITLES: Record<View, { en: string; kn: string; hi: string }> = {
   home: { en: "Home", kn: "ಮುಖಪುಟ", hi: "होम" },
   farm: { en: "My Farm", kn: "ನನ್ನ ಹೊಲ", hi: "मेरा खेत" },
-  assistant: { en: "AI Assistant", kn: "AI ಸಹಾಯಕ", hi: "AI सहायक" },
+  assistant: { en: "AgriBot", kn: "AgriBot", hi: "AgriBot" },
   market: { en: "Market Prices", kn: "ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳು", hi: "बाज़ार भाव" },
   profile: { en: "Profile", kn: "ಪ್ರೊಫೈಲ್", hi: "प्रोफ़ाइल" },
   crop: { en: "Crop Recommendation", kn: "ಬೆಳೆ ಶಿಫಾರಸು", hi: "फसल सुझाव" },

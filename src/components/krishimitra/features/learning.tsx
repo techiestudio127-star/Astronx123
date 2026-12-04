@@ -1,8 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { post } from "@/lib/api-client";
+import React, { useCallback, useState } from "react";
 import { useI18n, type Lang } from "@/lib/i18n";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,15 +10,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import {
-  ChevronDown,
-  Clock,
-  Volume2,
-  Square,
-  Loader2,
-  GraduationCap,
-  WifiOff,
-} from "lucide-react";
+import { ChevronDown, Clock, GraduationCap, WifiOff } from "lucide-react";
 
 type Trilingual = Record<Lang, string>;
 
@@ -36,7 +26,7 @@ interface Tutorial {
 
 const TXT = {
   en: {
-    subtitle: "Short lessons for better farming - read or listen",
+    subtitle: "Short lessons for better farming",
     all: "All",
     soil: "Soil",
     water: "Water",
@@ -46,15 +36,12 @@ const TXT = {
     minutes: "min",
     showSteps: "Show steps",
     hideSteps: "Hide steps",
-    listen: "Listen",
-    stop: "Stop",
-    audioError: "Audio failed. Please try again.",
     savedOffline: "Saved offline",
-    offlineNote: "Text works offline. Audio needs internet.",
+    offlineNote: "Lessons work offline too.",
     noTutorials: "No lessons in this category.",
   },
   kn: {
-    subtitle: "ಉತ್ತಮ ಬೇಸಾಯಕ್ಕೆ ಸಣ್ಣ ಪಾಠಗಳು - ಓದಿ ಅಥವಾ ಆಲಿಸಿ",
+    subtitle: "ಉತ್ತಮ ಬೇಸಾಯಕ್ಕೆ ಸಣ್ಣ ಪಾಠಗಳು",
     all: "ಎಲ್ಲಾ",
     soil: "ಮಣ್ಣು",
     water: "ನೀರು",
@@ -64,15 +51,12 @@ const TXT = {
     minutes: "ನಿಮಿಷ",
     showSteps: "ಹಂತಗಳನ್ನು ತೋರಿಸಿ",
     hideSteps: "ಹಂತಗಳನ್ನು ಮುಚ್ಚಿ",
-    listen: "ಆಲಿಸಿ",
-    stop: "ನಿಲ್ಲಿಸಿ",
-    audioError: "ಧ್ವನಿ ವಿಫಲವಾಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     savedOffline: "ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ",
-    offlineNote: "ಪಠ್ಯ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಧ್ವನಿಗೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು.",
+    offlineNote: "ಪಾಠಗಳು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿಯೂ ಕೆಲಸ ಮಾಡುತ್ತವೆ.",
     noTutorials: "ಈ ವಿಭಾಗದಲ್ಲಿ ಪಾಠಗಳಿಲ್ಲ.",
   },
   hi: {
-    subtitle: "बेहतर खेती के लिए छोटे पाठ - पढ़ें या सुनें",
+    subtitle: "बेहतर खेती के लिए छोटे पाठ",
     all: "सभी",
     soil: "मिट्टी",
     water: "पानी",
@@ -82,11 +66,8 @@ const TXT = {
     minutes: "मिनट",
     showSteps: "चरण देखें",
     hideSteps: "चरण छिपाएं",
-    listen: "सुनें",
-    stop: "रोकें",
-    audioError: "ऑडियो विफल। फिर कोशिश करें.",
     savedOffline: "ऑफ़लाइन सेव",
-    offlineNote: "टेक्स्ट ऑफ़लाइन चलता है। ऑडियो के लिए इंटरनेट चाहिए.",
+    offlineNote: "पाठ ऑफ़लाइन भी चलते है।",
     noTutorials: "इस श्रेणी में कोई पाठ नहीं.",
   },
 } as const;
@@ -228,14 +209,6 @@ const TUTORIALS: Tutorial[] = [
 
 type FilterCategory = "all" | TutorialCategory;
 
-type TtsResponse = { audioBase64: string; mime: string } | { fallback: true };
-
-const SPEECH_LANG: Record<Lang, string> = {
-  en: "en-IN",
-  kn: "kn-IN",
-  hi: "hi-IN",
-};
-
 const VISITED_KEY = "km-learning-visited";
 
 export default function LearningView() {
@@ -244,26 +217,17 @@ export default function LearningView() {
 
   const [filter, setFilter] = useState<FilterCategory>("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [visited, setVisited] = useState<string[]>([]);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
-
-  /* load visited ids from localStorage */
-  useEffect(() => {
+  /* lazy init: read visited ids from localStorage once (client-only component) */
+  const [visited, setVisited] = useState<string[]>(() => {
     try {
       const raw = window.localStorage.getItem(VISITED_KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) setVisited(parsed.filter((v) => typeof v === "string"));
-      }
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string") : [];
     } catch {
-      /* ignore */
+      return [];
     }
-  }, []);
-
+  });
   const markVisited = useCallback((id: string) => {
     setVisited((prev) => {
       if (prev.includes(id)) return prev;
@@ -276,88 +240,6 @@ export default function LearningView() {
       return next;
     });
   }, []);
-
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.onended = null;
-      audioRef.current = null;
-    }
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-    utterRef.current = null;
-    setPlayingId(null);
-  }, []);
-
-  /* cleanup on unmount */
-  useEffect(() => stopAudio, [stopAudio]);
-
-  const speakWithBrowser = useCallback(
-    (tutorial: Tutorial) => {
-      const synth = window.speechSynthesis;
-      if (!synth) {
-        toast.error(TXT[lang].audioError);
-        return;
-      }
-      const text = `${tutorial.title[lang]}. ${tutorial.steps
-        .map((st) => st[lang])
-        .join(". ")}`;
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = SPEECH_LANG[lang];
-      utter.rate = 0.95;
-      const voice = synth
-        .getVoices()
-        .find((v) => v.lang.toLowerCase().startsWith(SPEECH_LANG[lang].slice(0, 2)));
-      if (voice) utter.voice = voice;
-      utter.onend = () => setPlayingId(null);
-      utter.onerror = () => setPlayingId(null);
-      utterRef.current = utter;
-      setPlayingId(tutorial.id);
-      synth.speak(utter);
-    },
-    [lang]
-  );
-
-  const toggleAudio = async (tutorial: Tutorial) => {
-    /* stop current if the same card's audio is playing */
-    if (playingId === tutorial.id) {
-      stopAudio();
-      return;
-    }
-    /* stop any previous audio before starting a new one */
-    stopAudio();
-    setLoadingId(tutorial.id);
-    try {
-      const text = `${tutorial.title[lang]}. ${tutorial.steps
-        .map((st) => st[lang])
-        .join(". ")}`.slice(0, 2000);
-      const res = await post<TtsResponse>("/api/ai/tts", { text, language: lang });
-      if ("fallback" in res) {
-        speakWithBrowser(tutorial);
-      } else {
-        const audio = new Audio(`data:${res.mime};base64,${res.audioBase64}`);
-        audio.onended = () => setPlayingId(null);
-        audio.onerror = () => {
-          setPlayingId(null);
-          toast.error(TXT[lang].audioError);
-        };
-        audioRef.current = audio;
-        setPlayingId(tutorial.id);
-        try {
-          await audio.play();
-        } catch {
-          audioRef.current = null;
-          setPlayingId(null);
-          toast.error(TXT[lang].audioError);
-        }
-      }
-    } catch {
-      toast.error(TXT[lang].audioError);
-    } finally {
-      setLoadingId(null);
-    }
-  };
 
   const toggleOpen = (id: string) => {
     setOpen((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -411,7 +293,6 @@ export default function LearningView() {
       ) : (
         filtered.map((tut) => {
           const isOpen = !!open[tut.id];
-          const isPlaying = playingId === tut.id;
           return (
             <Card key={tut.id}>
               <CardHeader className="pb-2">
@@ -461,22 +342,6 @@ export default function LearningView() {
                     </CollapsibleContent>
                   </Collapsible>
 
-                  <Button
-                    variant={isPlaying ? "destructive" : "secondary"}
-                    size="sm"
-                    className="min-h-10 gap-1.5"
-                    onClick={() => void toggleAudio(tut)}
-                    disabled={loadingId === tut.id}
-                  >
-                    {loadingId === tut.id ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : isPlaying ? (
-                      <Square className="size-4" />
-                    ) : (
-                      <Volume2 className="size-4" />
-                    )}
-                    {loadingId === tut.id ? t("loading") : isPlaying ? s.stop : s.listen}
-                  </Button>
                 </div>
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <WifiOff className="size-3" />

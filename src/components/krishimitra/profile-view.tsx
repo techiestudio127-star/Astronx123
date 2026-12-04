@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { useAppStore, type Lang } from "@/lib/stores";
 import { get, post, del, ApiError } from "@/lib/api-client";
+import { getInstallPrompt, clearInstallPrompt, type KmInstallEvent } from "@/components/krishimitra/providers";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,17 +82,23 @@ const T = {
     dark: "ರಾತ್ರಿ",
     system: "ಸಾಧನ",
     // install
-    installTitle: "ಫೋನ್/ಲ್ಯಾಪ್‌ಟಾಪ್‌ನಲ್ಲಿ ಆ್ಯಪ್ ಅಳವಡಿಸಿ",
+    installTitle: "ಫೋನ್‌ನಲ್ಲಿ ಆ್ಯಪ್ ಅಳವಡಿಸಿ",
     installBtn: "ಆ್ಯಪ್ ಅಳವಡಿಸಿ",
-    installHint: "ಅಳವಡಿಸಲು: ಬ್ರೌಸರ್ ಮೆನು -> ಮುಖಪುಟದ ತೆರೆಗೆ ಸೇರಿಸಿ",
+    installHint: "ಒಂದು ಒತ್ತುವಿಕೆಯಲ್ಲೇ ಬ್ರೌಸರ್ ಅಳವಡಿಸುವ ಪೆಟ್ಟಿಗೆ ತೆರೆಯುತ್ತದೆ - ದೃಢೀಕರಿಸಿದರೆ ಆ್ಯಪ್ ಅಳವಡಿಯುತ್ತದೆ.",
+    newTabHint: "ಆ್ಯಪ್ ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಲಾಗಿದೆ - ಅಲ್ಲಿ 'ಅಳವಡಿಸಿ' ಒತ್ತಿರಾ.",
     installed: "ಆ್ಯಪ್ ಅಳವಡಿಸಲಾಗಿದೆ",
-    installDlgTitle: "ಆ್ಯಪ್ ಅಳವಡಿಸುವ ವಿಧಾನ",
-    installStep1: "ಬ್ರೌಸರ್ ಮೆನು (⋮) ತೆರೆಯಿರಿ",
-    installStep2: '"ಮುಖಪುಟದ ತೆರೆಗೆ ಸೇರಿಸಿ" / "ಆ್ಯಪ್ ಅಳವಡಿಸಿ" ಒತ್ತಿರಿ',
-    installStep3: 'ಐಫೋನ್‌ನಲ್ಲಿ: ಶೇರ್ ಬಟನ್ (⬆) -> "ಮುಖಪುಟದ ತೆರೆಗೆ ಸೇರಿಸಿ"',
-    installStep4: 'ಲ್ಯಾಪ್‌ಟಾಪ್‌ನಲ್ಲಿ: ಅಲಾಮತಿ ಪಟ್ಟಿಯ ಇನ್‌ಸ್ಟಾಲ್ ಐಕಾನ್ ಒತ್ತಿರಿ (ಅಥವಾ ಮೆನು -> "ಆ್ಯಪ್ ಅಳವಡಿಸಿ")',
-    installClose: "ಸರಿ",
-    installNow: "ಈಗ ಅಳವಡಿಸಿ",
+    installDialog: "KrishiMitra AI ಅಳವಡಿಸಿ",
+    stepByStep: "ನಿಮ್ಮ ಸಾಧನದಲ್ಲಿ ಹೇಗೆ ಅಳವಡಿಸುವುದು",
+    yourPlatform: "ಈ ಸಾಧನದಲ್ಲಿ",
+    installNow: "ಆ್ಯಪ್ ಅಳವಡಿಸಿ",
+    iosSteps:
+      "1. ಈ ಆ್ಯಪ್ ಅನ್ನು Safari ನಲ್ಲಿ ತೆರೆಯಿರಿ. 2. ಹಂಚಿಕೆ (Share) ಬಟನ್ ಒತ್ತಿರಿ. 3. ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಿ 'ಮುಖಪುಟದ ತೆರೆಗೆ ಸೇರಿಸಿ' ಒತ್ತಿರಿ. 4. 'ಸೇರಿಸು' ಒತ್ತಿದರೆ ಆ್ಯಪ್ ಸಾಮಾನ್ಯ ಆ್ಯಪ್‌ನಂತೆ ಅಳವಡಿಯುತ್ತದೆ.",
+    androidSteps:
+      "1. Chrome ನ ಮೂರು ಹಂತದ ಮೆನು ಒತ್ತಿರಿ. 2. 'ಆ್ಯಪ್ ಅಳವಡಿಸಿ' ಅಥವಾ 'ಮುಖಪುಟದ ತೆರೆಗೆ ಸೇರಿಸಿ' ಒತ್ತಿರಿ. 3. ದೃಢೀಕರಿಸಿದರೆ ಆ್ಯಪ್ ಅಳವಡಿಯುತ್ತದೆ.",
+    desktopSteps:
+      "1. Chrome/Edge ನಲ್ಲಿ ವಿಳಾಸ ಪಟ್ಟಿಯ ಬಲಭಾಗದಲ್ಲಿ ಅಳವಡಿಸುವ ಚಿಹ್ನೆ ನೋಡಿರಿ. 2. ಅದನ್ನು ಒತ್ತಿ 'ಅಳವಡಿಸಿ' ಆಯ್ಕೆ ಮಾಡಿರಿ. 3. ಆ್ಯಪ್ ತನ್ನದೇ ಆದ ಕಿಟಕಿಯಲ್ಲಿ ತೆರೆಯುತ್ತದೆ.",
+    autoPrompt: "ಸೂಚನೆ: ಬೆಂಬಲವಿರುವ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಅಳವಡಿಸುವ ಪ್ರಶ್ನೆ ತಾನಾಗಿಯೇ ಕಾಣಿಸುತ್ತದೆ - ಆಗ 'ಅಳವಡಿಸಿ' ಒತ್ತಿರಿ.",
+    closeHint: "ಮುಚ್ಚಿ",
     // markets
     marketsTitle: "ಉಳಿಸಿದ ಮಾರುಕಟ್ಟೆಗಳು",
     marketsEmpty: "ನೀವು ಮಾರಾಟ ಮಾಡುವ ಮಾರುಕಟ್ಟೆಗಳನ್ನು ಉಳಿಸಿ - ಬೇಗ ಪ್ರವೇಶಕ್ಕೆ",
@@ -140,17 +147,23 @@ const T = {
     light: "लाइट",
     dark: "डार्क",
     system: "सिस्टम",
-    installTitle: "फोन/लैपटॉप पर ऐप इंस्टॉल करें",
+    installTitle: "फोन पर ऐप इंस्टॉल करें",
     installBtn: "ऐप इंस्टॉल करें",
-    installHint: "इंस्टॉल करने के लिए: ब्राउज़र मेनू -> होम स्क्रीन पर जोड़ें",
+    installHint: "एक टैप में ब्राउज़र इंस्टॉल डायलॉग खुलता है - कन्फर्म करें और ऐप इंस्टॉल हो जाएगा.",
+    newTabHint: "ऐप नए टैब में खुल गया - वहां 'इंस्टॉल करें' दबाएं.",
     installed: "ऐप इंस्टॉल हो गया",
-    installDlgTitle: "ऐप इंस्टॉल करने का तरीका",
-    installStep1: "ब्राउज़र मेनू (⋮) खोलें",
-    installStep2: '"होम स्क्रीन पर जोड़ें" / "ऐप इंस्टॉल करें" दबाएं',
-    installStep3: 'iPhone पर: शेयर बटन (⬆) -> "होम स्क्रीन पर जोड़ें"',
-    installStep4: 'लैपटॉप पर: एड्रेस बार के इंस्टॉल आइकन पर क्लिक करें (या मेनू -> "ऐप इंस्टॉल करें")',
-    installClose: "ठीक है",
-    installNow: "अभी इंस्टॉल करें",
+    installDialog: "KrishiMitra AI इंस्टॉल करें",
+    stepByStep: "अपने डिवाइस पर कैसे इंस्टॉल करें",
+    yourPlatform: "इस डिवाइस पर",
+    installNow: "ऐप इंस्टॉल करें",
+    iosSteps:
+      "1. यह ऐप Safari में खोलें. 2. शेयर बटन (तीर वाला वर्ग) दबाएं. 3. नीचे स्क्रॉल कर 'होम स्क्रीन पर जोड़ें' दबाएं. 4. 'जोड़ें' दबाएं - ऐप इंस्टॉल हो जाएगा.",
+    androidSteps:
+      "1. Chrome का तीन-बिंदु मेनू खोलें. 2. 'ऐप इंस्टॉल करें' या 'होम स्क्रीन पर जोड़ें' दबाएं. 3. पुष्टि करें - ऐप इंस्टॉल हो जाएगा.",
+    desktopSteps:
+      "1. Chrome/Edge में एड्रेस बार के दाईं ओर इंस्टॉल आइकन देखें. 2. उसे दबाकर 'इंस्टॉल करें' चुनें. 3. ऐप अपनी अलग विंडो में खुलेगा.",
+    autoPrompt: "सुझाव: सपोर्ट वाले ब्राउज़र में इंस्टॉल प्रॉम्प्ट अपने आप आता है - तब 'इंस्टॉल करें' दबाएं.",
+    closeHint: "बंद करें",
     marketsTitle: "सेव की गई मंडियां",
     marketsEmpty: "जिन मंडियों में बेचते हैं उन्हें सेव करें - जल्दी पहुंच के लिए",
     addMarket: "मंडी सेव करें",
@@ -195,17 +208,23 @@ const T = {
     light: "Light",
     dark: "Dark",
     system: "System",
-    installTitle: "Install app on phone / laptop",
+    installTitle: "Install app on phone",
     installBtn: "Install app",
-    installHint: "To install: browser menu -> Add to Home screen",
+    installHint: "One tap opens the browser install dialog - confirm and the app installs.",
+    newTabHint: "App opened in a new tab - tap Install there.",
     installed: "App installed",
-    installDlgTitle: "How to install the app",
-    installStep1: "Open the browser menu (⋮)",
-    installStep2: 'Tap "Add to Home screen" / "Install app"',
-    installStep3: 'On iPhone: Share button (⬆) -> "Add to Home Screen"',
-    installStep4: 'On laptop: click the install icon in the address bar (or menu -> "Install app")',
-    installClose: "OK",
-    installNow: "Install now",
+    installDialog: "Install KrishiMitra AI",
+    stepByStep: "How to install on your device",
+    yourPlatform: "On this device",
+    installNow: "Install app",
+    iosSteps:
+      "1. Open this app in Safari. 2. Tap the Share button (square with arrow). 3. Scroll and tap 'Add to Home Screen'. 4. Tap 'Add' - the app installs like a normal app.",
+    androidSteps:
+      "1. Tap the three-dot menu in Chrome. 2. Tap 'Install app' or 'Add to Home screen'. 3. Confirm - the app installs.",
+    desktopSteps:
+      "1. In Chrome/Edge look for the install icon in the address bar (right side). 2. Click it and choose 'Install'. 3. The app opens in its own window.",
+    autoPrompt: "Tip: in a supported browser the install prompt appears by itself - then just tap Install.",
+    closeHint: "Close",
     marketsTitle: "Saved markets",
     marketsEmpty: "Save markets you sell at for quick access",
     addMarket: "Save market",
@@ -316,85 +335,166 @@ function ThemeButtons() {
   );
 }
 
+type InstallPlatform = "ios" | "android" | "desktop";
+
+function detectPlatform(): InstallPlatform {
+  if (typeof navigator === "undefined") return "desktop";
+  const ua = navigator.userAgent;
+  if (/iPad|iPhone|iPod/.test(ua) && !("MSStream" in window)) return "ios";
+  if (/Android/.test(ua)) return "android";
+  return "desktop";
+}
+
+/** True when the app runs inside a preview/sandboxed iframe. Browsers block
+ *  install prompts from cross-origin iframes, so the direct native dialog
+ *  cannot fire there - we reopen the app in its own top-level tab instead. */
+function isInIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true; // cross-origin frame access threw -> we are framed
+  }
+}
+
+/** Resolve quickly with the captured one-shot install event. `beforeinstallprompt`
+ *  normally fires long before the user reaches this card (it is captured globally
+ *  at startup), but on a very fresh load it can arrive late - wait briefly for it
+ *  instead of instantly showing instructions. Kept well inside the ~5s transient
+ *  user-activation window so ev.prompt() still counts as a user gesture. */
+function waitForInstallPrompt(ms: number): Promise<KmInstallEvent | null> {
+  const existing = getInstallPrompt();
+  if (existing) return Promise.resolve(existing);
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("km-install-available", onAvailable);
+      resolve(getInstallPrompt());
+    };
+    const onAvailable = () => done();
+    const timer = window.setTimeout(done, ms);
+    window.addEventListener("km-install-available", onAvailable);
+  });
+}
+
+/* "1. Do this. 2. Do that." -> ["Do this.", "Do that."] */
+function splitSteps(raw: string): string[] {
+  return raw
+    .split(/\s*\d+\.\s*/)
+    .map((step) => step.trim())
+    .filter(Boolean);
+}
+
 function InstallCard() {
   const { lang } = useI18n();
   const s = T[lang];
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(() => {
-    // Already running as an installed app?
-    if (typeof window === "undefined") return false;
-    try {
-      return (
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (navigator as Navigator & { standalone?: boolean }).standalone === true
-      );
-    } catch {
-      return false;
-    }
-  });
+  const [installed, setInstalled] = useState(false);
   const [dlgOpen, setDlgOpen] = useState(false);
-  const eventRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  // Lazy initializer: SSR-safe (detectPlatform returns "desktop" without a
+  // navigator) and never re-renders - the platform cannot change mid-session.
+  const [platform] = useState<InstallPlatform>(() => detectPlatform());
 
   useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      eventRef.current = e as BeforeInstallPromptEvent;
-      setPromptEvent(e as BeforeInstallPromptEvent);
-    };
+    const syncPrompt = () => setPromptEvent(getInstallPrompt());
     const onInstalled = () => {
       setInstalled(true);
       setPromptEvent(null);
-      eventRef.current = null;
     };
-    window.addEventListener("beforeinstallprompt", onPrompt);
+    // Standalone = the app is already installed (Android/desktop display-mode,
+    // or the iOS-only "standalone" navigator flag once added to home screen).
+    const mq = window.matchMedia("(display-mode: standalone)");
+    const iosStandalone =
+      "standalone" in navigator &&
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const sync = () => setInstalled(mq.matches || iosStandalone);
+    sync();
+    syncPrompt();
+    mq.addEventListener?.("change", sync);
+    // The one-shot beforeinstallprompt event is captured globally at app
+    // startup (providers.tsx); this card just mirrors its current state, so
+    // the native dialog still works even when the event fired before this
+    // view was ever opened.
+    window.addEventListener("km-install-available", syncPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
+      mq.removeEventListener?.("change", sync);
+      window.removeEventListener("km-install-available", syncPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
-  async function install() {
-    const ev = eventRef.current;
-    if (!ev) {
-      // No native prompt available (e.g. inside the preview, iOS Safari or a
-      // browser that has not fired beforeinstallprompt yet): show
-      // platform-specific install instructions instead.
-      setDlgOpen(true);
+  function fallbackInstall() {
+    // No native event. If we are inside a preview/sandbox iframe the browser
+    // blocks install prompts entirely - reopen the app in its own top-level
+    // tab with ONE tap, where the native install dialog is available.
+    if (isInIframe()) {
+      try {
+        window.open(window.location.href, "_blank");
+        toast(s.newTabHint);
+      } catch {
+        /* popup blocked - fall through to instructions */
+        setDlgOpen(true);
+      }
       return;
     }
-    try {
-      await ev.prompt();
-      await ev.userChoice;
-    } catch {
-      /* user dismissed */
+    // iOS Safari (and rare unsupported browsers) cannot install
+    // programmatically - the short device steps are the only option there.
+    setDlgOpen(true);
+  }
+
+  async function install() {
+    // DIRECT PATH: the one-shot beforeinstallprompt event is captured globally
+    // at app startup (providers.tsx). Tap -> native install dialog immediately.
+    let ev = promptEvent ?? getInstallPrompt();
+    if (!ev) {
+      // Event has not fired yet (very fresh load) - wait a moment for it.
+      setWaiting(true);
+      try {
+        ev = (await waitForInstallPrompt(1500)) as BeforeInstallPromptEvent | null;
+      } catch {
+        ev = null;
+      }
+      setWaiting(false);
     }
-    setPromptEvent(null);
-    eventRef.current = null;
+    if (ev) {
+      try {
+        await ev.prompt(); // native bottom-sheet / dialog opens right away
+        const choice = await ev.userChoice;
+        if (choice.outcome === "accepted") {
+          setInstalled(true);
+          setPromptEvent(null);
+          clearInstallPrompt();
+        }
+        // dismissed -> KEEP the event so the next tap re-opens the dialog
+      } catch {
+        // event went stale (used elsewhere / page state changed) - forget it
+        setPromptEvent(null);
+        clearInstallPrompt();
+        fallbackInstall();
+      }
+      return;
+    }
+    fallbackInstall();
   }
 
-  /** Which platform the user is on, for tailored install steps. */
-  function platform(): "ios" | "android" | "desktop" {
-    if (typeof navigator === "undefined") return "desktop";
-    const ua = navigator.userAgent;
-    if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
-    if (/Android/i.test(ua)) return "android";
-    return "desktop";
-  }
-
-  const steps: string[] = (() => {
-    const p = platform();
-    if (p === "ios") return [s.installStep1, s.installStep3];
-    if (p === "android") return [s.installStep1, s.installStep2, s.installStep3];
-    return [s.installStep1, s.installStep4, s.installStep2];
-  })();
+  const steps = splitSteps(
+    platform === "ios" ? s.iosSteps : platform === "android" ? s.androidSteps : s.desktopSteps
+  );
 
   return (
     <Card>
       <CardContent className="p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
-            <Download className="h-5 w-5 text-primary" aria-hidden />
+            {installed ? (
+              <Check className="h-5 w-5 text-green-600" aria-hidden />
+            ) : (
+              <Download className="h-5 w-5 text-primary" aria-hidden />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-base font-semibold">{s.installTitle}</p>
@@ -405,46 +505,52 @@ function InstallCard() {
               </p>
             ) : (
               <>
-                <Button onClick={install} size="sm" className="mt-1.5 min-h-11 text-sm">
-                  <Download className="h-4 w-4" aria-hidden />
-                  {promptEvent ? s.installNow : s.installBtn}
+                <Button onClick={install} size="sm" disabled={waiting} className="mt-1.5 min-h-11 text-sm">
+                  {waiting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Download className="h-4 w-4" aria-hidden />
+                  )}
+                  {s.installNow}
                 </Button>
-                {!promptEvent ? (
-                  <p className="mt-0.5 text-xs text-muted-foreground">{s.installHint}</p>
-                ) : null}
+                <p className="mt-1 text-xs text-muted-foreground">{s.installHint}</p>
               </>
             )}
           </div>
         </div>
+      </CardContent>
 
-        {/* Fallback instructions when the browser cannot show its own prompt */}
-        <Dialog open={dlgOpen} onOpenChange={setDlgOpen}>
-          <DialogContent className="max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Download className="h-5 w-5 text-primary" aria-hidden />
-                {s.installDlgTitle}
-              </DialogTitle>
-              <DialogDescription className="sr-only">{s.installHint}</DialogDescription>
-            </DialogHeader>
-            <ol className="flex flex-col gap-3 text-sm">
-              {steps.map((step, i) => (
-                <li key={i} className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                    {i + 1}
-                  </span>
-                  <span className="leading-relaxed">{step}</span>
-                </li>
+      <Dialog open={dlgOpen} onOpenChange={setDlgOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-lg">{s.installDialog}</DialogTitle>
+            <DialogDescription className="text-sm">{s.stepByStep}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm font-medium">
+              {s.yourPlatform}:{" "}
+              <span className="font-semibold text-primary">
+                {platform === "ios" ? "iOS" : platform === "android" ? "Android" : "Desktop"}
+              </span>
+            </p>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm">
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
               ))}
             </ol>
-            <DialogFooter>
-              <Button onClick={() => setDlgOpen(false)} className="min-h-11">
-                {s.installClose}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </CardContent>
+            <p className="text-xs text-muted-foreground">{s.autoPrompt}</p>
+          </div>
+          <DialogFooter className="flex-row gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setDlgOpen(false)}
+              className="flex-1 min-h-11 text-base"
+            >
+              {s.closeHint}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -703,6 +809,7 @@ export default function ProfileView() {
         <Card className="p-6">
           <AuthCard />
         </Card>
+        <InstallCard />
       </div>
     );
   }

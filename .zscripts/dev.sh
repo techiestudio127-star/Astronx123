@@ -2,8 +2,8 @@
 
 set -euo pipefail
 
-# Get the directory the script lives in (.zscripts)
-# Use $0 to obtain the script path (consistent with build.sh)
+# Get the script's own directory (.zscripts)
+# Use $0 to resolve the script path (consistent with build.sh)
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 

@@ -9,7 +9,7 @@ main() {
 
     # Check whether the root directory exists
     if [ ! -d "$ROOT_DIR" ]; then
-        echo "ℹ️  Directory $ROOT_DIR does not exist, skipping build"
+        echo "ℹ️  Directory $ROOT_DIR does not exist; skipping the build"
         return
     fi
 
@@ -20,13 +20,13 @@ main() {
     success_count=0
     fail_count=0
 
-    # Iterate over every folder under the mini-services directory
+    # Iterate over all folders under the mini-services directory
     for dir in "$ROOT_DIR"/*; do
-        # Check whether it is a directory that contains a package.json
+        # Check that it is a directory containing a package.json
         if [ -d "$dir" ] && [ -f "$dir/package.json" ]; then
             project_name=$(basename "$dir")
 
-            # Smart lookup of the entry file (by priority order)
+            # Smart lookup of the entry file (searched by priority)
             entry_path=""
             for entry in "src/index.ts" "index.ts" "src/index.js" "index.js"; do
                 if [ -f "$dir/$entry" ]; then
@@ -43,7 +43,7 @@ main() {
             echo ""
             echo "📦 Building: $project_name..."
 
-            # Build with the bun build CLI
+            # Build using the bun build CLI
             output_file="$DIST_DIR/mini-service-$project_name.js"
 
             if bun build "$entry_path" \
@@ -75,3 +75,4 @@ main() {
 }
 
 main
+

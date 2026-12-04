@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import {
   AlarmClock, Bug, CalendarDays, ChevronDown, Droplet, Droplets, FlaskConical,
   IndianRupee, Layers, Loader2, LocateFixed, MapPin, MoreHorizontal, Pencil,
-  Plus, RefreshCcw, Ruler, ScanSearch, Sprout, Trash2, Truck, Users, Wrench,
+  CircleAlert, Plus, RefreshCcw, Ruler, Sprout, Trash2, Truck, TrendingUp, Users, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, type Lang } from "@/lib/i18n";
@@ -95,18 +95,6 @@ interface FarmWithDetails {
   tasks: FarmTask[];
 }
 
-interface DiseaseReport {
-  id: string;
-  farmId?: string | null;
-  cropName: string;
-  imageData?: string | null;
-  diagnosis: string;
-  confidence?: number | null;
-  severity?: string | null;
-  recommendations?: string | null;
-  createdAt: string;
-}
-
 type ConfirmKind = "farm" | "crop" | "expense" | "task" | "report";
 type AskDelete = (kind: ConfirmKind, id: string, label: string) => void;
 
@@ -193,7 +181,20 @@ const T = {
     tabCrops: "ಬೆಳೆಗಳು",
     tabExpenses: "ಖರ್ಚುಗಳು",
     tabTasks: "ಕೆಲಸಗಳು",
-    tabHealth: "ಆರೋಗ್ಯ",
+    tabProfit: "ಲಾಫ",
+    profitTitle: "ಬೆಳೆ ಮಾರಾಟ ಮಾಡಿದರೆ",
+    profitRevenue: "ಆದಾಯ",
+    profitInvestment: "ಹುಡಿಕೆ",
+    profitNet: "ಶುದ್ಧ ಲಾಫ",
+    profitLoss: "ಶುದ್ಧ ನಷ್ಟ",
+    profitMargin: "ಲಾಫದ ಪ್ರಮಾಣ",
+    profitLow: "ಕಡಿಮೆ",
+    profitHigh: "ಹೆಚ್ಚು",
+    profitPerCrop: "ಬೆಳೆವಾರು ಲಾಫ",
+    profitNoData: "ನಿಖರ ಲಾಫಕ್ಕೆ ಬೆಳೆಗಳ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನಿರೀಕ್ಷಿತ ಇಳುವಯಿ ಮತ್ತು ಬೆಲೆ ಸೇರಿಸಿ",
+    profitPlanned: (n: string) => `${n} ಯೋಜಿತ ಬೆಳೆ(ಗಳು) ಇನ್ನು ಲೆಕ್ಕದಲ್ಲಿಲ್ಲ`,
+    profitPendingTasks: (n: string) => `${n} ಬಾಕಿ ಕೆಲಸ(ಗಳು) ಹೆಚ್ಚಿನ ಖರ್ಚು ತರಬಹುದು`,
+    profitNoSellable: "ಬೆಳೆಯುತ್ತಿರುವ ಅಥವ ಕೊಯ್ಲಾದ ಬೆಳೆಗಳಿಲ್ಲ - ಬೆಳೆ ಸೇರಿಸಿದ ನಂತರ ಲಾಫ ಕಾಣಿಸುತ್ತದೆ",
     addFarm: "ಹೊಸ ಹೊಲ ಸೇರಿಸಿ",
     editFarm: "ಹೊಲ ಬದಲಿಸಿ",
     farmName: "ಹೊಲದ ಹೆಸರು",
@@ -249,8 +250,6 @@ const T = {
     overdue: "ಸಮಯ ಮೀರಿದೆ",
     noTasks: "ಇನ್ನೂ ಕೆಲಸಗಳಿಲ್ಲ",
     noTasksBody: "ಬಿತ್ತನೆ, ನೀರು, ಗೊಬ್ಬರ ಕೆಲಸಗಳನ್ನು ಇಲ್ಲಿ ಯೋಜಿಸಿ",
-    healthEmpty: "ಇನ್ನೂ ರೋಗ ವರದಿಗಳಿಲ್ಲ",
-    healthEmptyBody: "AI ರೋಗ ಪತ್ತೆಯಿಂದ ನಿಮ್ಮ ಬೆಳೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
     checkWithAI: "AI ನಿಂದ ಪರಿಶೀಲಿಸಿ",
     recommendations: "ಶಿಫಾರಸುಗಳು",
     sevLow: "ಕಡಿಮೆ",
@@ -269,6 +268,7 @@ const T = {
     eAmount: "ಮೊತ್ತ 0 ಕ್ಕಿಂತ ಹೆಚ್ಚು ಇರಬೇಕು",
     eTaskTitle: "ಕೆಲಸದ ವಿವರ ನಮೂದಿಸಿ",
     errorLoad: "ಮಾಹಿತಿ ಲೋಡ್ ಆಗಲಿಲ್ಲ",
+    notProvided: "ರೈತರಿಂದ ಮಾಹಿತಿ ನೀಡಲಾಗಿಲ್ಲ",
   },
   hi: {
     guestTitle: "अपने खेत की जानकारी सेव करें",
@@ -277,7 +277,20 @@ const T = {
     tabCrops: "फसलें",
     tabExpenses: "खर्चे",
     tabTasks: "काम",
-    tabHealth: "स्वास्थ्य",
+    tabProfit: "मुनाफ़ा",
+    profitTitle: "फसल बेचने पर",
+    profitRevenue: "आय",
+    profitInvestment: "निवेश",
+    profitNet: "शुद्ध लाभ",
+    profitLoss: "शुद्ध नुकसान",
+    profitMargin: "लाभ प्रतिशत",
+    profitLow: "कम",
+    profitHigh: "ज़्यादा",
+    profitPerCrop: "फसल वार लाभ",
+    profitNoData: "सटीक लाभ के लिए फसलें टेब में अपेक्षित उपज और भाव जोडें",
+    profitPlanned: (n: string) => `${n} योजना वाली फसलें अभी गिनी नहीं गईं`,
+    profitPendingTasks: (n: string) => `${n} बाकी कामों से खर्च बढ़ सकता है`,
+    profitNoSellable: "उग रही या कटी हुई फसलें नहीं हैं - फसल जोड़ने के बाद लाभ दिखेगा",
     addFarm: "नया खेत जोड़ें",
     editFarm: "खेत संपादित करें",
     farmName: "खेत का नाम",
@@ -333,8 +346,6 @@ const T = {
     overdue: "समय बीत गया",
     noTasks: "अभी कोई काम नहीं",
     noTasksBody: "बुवाई, सिंचाई, खाद के काम यहां योजना बनाएं",
-    healthEmpty: "अभी कोई रोग रिपोर्ट नहीं",
-    healthEmptyBody: "AI रोग पहचान से अपनी फसलें जांचें",
     checkWithAI: "AI से जांचें",
     recommendations: "सुझाव",
     sevLow: "कम",
@@ -353,6 +364,7 @@ const T = {
     eAmount: "राशि 0 से ज़्यादा होनी चाहिए",
     eTaskTitle: "काम का विवरण डालें",
     errorLoad: "जानकारी लोड नहीं हुई",
+    notProvided: "किसान द्वारा डेटा नहीं दिया गया",
   },
   en: {
     guestTitle: "Save your farm details",
@@ -361,7 +373,20 @@ const T = {
     tabCrops: "Crops",
     tabExpenses: "Expenses",
     tabTasks: "Tasks",
-    tabHealth: "Health",
+    tabProfit: "Profit",
+    profitTitle: "If you sell your harvest",
+    profitRevenue: "Revenue",
+    profitInvestment: "Investment",
+    profitNet: "Net profit",
+    profitLoss: "Net loss",
+    profitMargin: "Margin",
+    profitLow: "Low",
+    profitHigh: "High",
+    profitPerCrop: "Crop-wise profit",
+    profitNoData: "Add expected yield and price in the Crops tab for accurate profit",
+    profitPlanned: (n: string) => `${n} planned crop(s) not counted yet`,
+    profitPendingTasks: (n: string) => `${n} pending task(s) may add costs`,
+    profitNoSellable: "No growing or harvested crops yet - profit shows once crops are added",
     addFarm: "Add Farm",
     editFarm: "Edit Farm",
     farmName: "Farm name",
@@ -417,8 +442,6 @@ const T = {
     overdue: "Overdue",
     noTasks: "No tasks yet",
     noTasksBody: "Plan sowing, irrigation and fertilizer jobs here",
-    healthEmpty: "No disease reports yet",
-    healthEmptyBody: "Check your crops with AI disease detection",
     checkWithAI: "Check with AI",
     recommendations: "Recommendations",
     sevLow: "Low",
@@ -437,6 +460,7 @@ const T = {
     eAmount: "Amount must be more than 0",
     eTaskTitle: "Enter task details",
     errorLoad: "Could not load data",
+    notProvided: "Data is not provided by farmer",
   },
 } as const;
 
@@ -484,36 +508,6 @@ function seasonStart(now = new Date()): { key: "kharif" | "rabi" | "summer"; sta
   if (m >= 5 && m <= 9) return { key: "kharif", start: new Date(now.getFullYear(), 5, 1) };
   const y = m >= 10 ? now.getFullYear() : now.getFullYear() - 1;
   return { key: "rabi", start: new Date(y, 10, 1) };
-}
-
-/** Parse the free-form recommendations JSON into displayable sections. */
-function parseRecs(
-  json?: string | null
-): { list?: string[]; sections?: { title: string; items: string[] }[]; text?: string } {
-  if (!json) return {};
-  try {
-    const parsed = JSON.parse(json) as unknown;
-    if (Array.isArray(parsed)) {
-      const items = parsed.map((x) => String(x)).filter(Boolean);
-      return items.length ? { list: items } : {};
-    }
-    if (parsed && typeof parsed === "object") {
-      const sections: { title: string; items: string[] }[] = [];
-      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-        if (Array.isArray(v)) {
-          const items = v.map((x) => String(x)).filter(Boolean);
-          if (items.length) sections.push({ title: k, items });
-        } else if (typeof v === "string" && v.trim()) {
-          sections.push({ title: k, items: [v] });
-        }
-      }
-      return sections.length ? { sections } : {};
-    }
-    if (typeof parsed === "string" && parsed.trim()) return { text: parsed };
-    return {};
-  } catch {
-    return json.trim() ? { text: json } : {};
-  }
 }
 
 /* ============================== farm form dialog ============================== */
@@ -862,41 +856,22 @@ function StatusBadge({ status }: { status: CropRecord["status"] }) {
   );
 }
 
-function SeverityBadge({ severity }: { severity?: string | null }) {
-  const { lang } = useI18n();
-  const s = T[lang];
-  const sev = (severity ?? "").toLowerCase();
-  if (!sev) return null;
-  const label = sev === "low" ? s.sevLow : sev === "medium" ? s.sevMedium : sev === "high" ? s.sevHigh : sev;
-  const cls =
-    sev === "low"
-      ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
-      : sev === "medium"
-        ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300"
-        : sev === "high"
-          ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
-          : "";
-  return (
-    <Badge variant="outline" className={cn("text-xs", cls)}>
-      {label}
-    </Badge>
-  );
-}
-
 function TabHeader({ farms, farmId, onFarmChange, onAdd, addLabel }: {
   farms: FarmWithDetails[];
   farmId: string;
   onFarmChange: (id: string) => void;
-  onAdd: () => void;
-  addLabel: string;
+  onAdd?: () => void;
+  addLabel?: string;
 }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <FarmSelect farms={farms} value={farmId} onChange={onFarmChange} />
-      <Button onClick={onAdd} className="min-h-11 text-base w-full sm:w-auto">
-        <Plus className="h-4 w-4" aria-hidden />
-        {addLabel}
-      </Button>
+      {onAdd && addLabel ? (
+        <Button onClick={onAdd} className="min-h-11 text-base w-full sm:w-auto">
+          <Plus className="h-4 w-4" aria-hidden />
+          {addLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -960,21 +935,27 @@ function CropsTab({
                     <span className="text-base font-bold">{c.cropName}</span>
                     <StatusBadge status={c.status} />
                   </div>
-                  {c.variety && <p className="text-sm text-muted-foreground">{c.variety}</p>}
-                  {c.sowingDate && (
-                    <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                      <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-                      {fmtDate(c.sowingDate)}
-                    </p>
-                  )}
+                  <p className="text-sm text-muted-foreground">
+                    {c.variety?.trim() || <span className="italic">{s.notProvided}</span>}
+                  </p>
+                  <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    {c.sowingDate ? fmtDate(c.sowingDate) : <span className="italic">{s.notProvided}</span>}
+                  </p>
                   <p className="text-sm">
-                    {c.expectedYield != null && <span>{num(c.expectedYield)} {s.quintal}</span>}
-                    {c.expectedYield != null && c.expectedPrice != null && <span className="mx-1.5">·</span>}
-                    {c.expectedPrice != null && (
-                      <span className="inline-flex items-center font-medium">
-                        <IndianRupee className="h-3.5 w-3.5" aria-hidden />
-                        {num(c.expectedPrice, 0)}/{s.quintal}
-                      </span>
+                    {c.expectedYield != null || c.expectedPrice != null ? (
+                      <>
+                        {c.expectedYield != null && <span>{num(c.expectedYield)} {s.quintal}</span>}
+                        {c.expectedYield != null && c.expectedPrice != null && <span className="mx-1.5">·</span>}
+                        {c.expectedPrice != null && (
+                          <span className="inline-flex items-center font-medium">
+                            <IndianRupee className="h-3.5 w-3.5" aria-hidden />
+                            {num(c.expectedPrice, 0)}/{s.quintal}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="italic text-muted-foreground">{s.notProvided}</span>
                     )}
                   </p>
                   {c.notes && <p className="text-sm italic text-muted-foreground">{c.notes}</p>}
@@ -1666,113 +1647,166 @@ function TaskDialog({ open, onOpenChange, farmId }: { open: boolean; onOpenChang
   );
 }
 
-/* ============================== health tab ============================== */
+/* ============================== profit tab ============================== */
 
-function HealthTab({ onAskDelete }: { onAskDelete: AskDelete }) {
-  const { lang, t } = useI18n();
+function ProfitTab({ farms, farmId, onFarmChange }: {
+  farms: FarmWithDetails[];
+  farmId: string;
+  onFarmChange: (id: string) => void;
+}) {
+  const { lang } = useI18n();
   const s = T[lang];
-  const setView = useAppStore((st) => st.setView);
-  const reportsQuery = useQuery({
-    queryKey: ["reports"],
-    queryFn: () => get<{ reports: DiseaseReport[] }>("/api/disease-reports"),
-  });
+  const selected = farms.find((f) => f.id === farmId) ?? farms[0];
+  const crops = selected?.crops ?? [];
+  const expenses = selected?.expenses ?? [];
+  const tasks = selected?.tasks ?? [];
 
-  const reports = reportsQuery.data?.reports ?? [];
+  /* investment: every recorded expense on this farm */
+  const investment = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-  if (reportsQuery.isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
-      </div>
-    );
+  /* revenue: expected yield x expected price for sellable crops (growing + harvested) */
+  const sellable = crops.filter((c) => c.status === "active" || c.status === "harvested");
+  const rows = sellable
+    .map((c) => ({
+      crop: c,
+      yieldQ: Number(c.expectedYield) || 0,
+      price: Number(c.expectedPrice) || 0,
+    }))
+    .sort((a, b) => b.yieldQ * b.price - a.yieldQ * a.price);
+  const revenue = rows.reduce((sum, r) => sum + r.yieldQ * r.price, 0);
+  const net = revenue - investment;
+  const margin = revenue > 0 ? Math.round((net / revenue) * 100) : null;
+  const planned = crops.filter((c) => c.status === "planned").length;
+  const pending = tasks.filter((task) => !task.done).length;
+  const missing = sellable.some((c) => !(Number(c.expectedYield) > 0) || !(Number(c.expectedPrice) > 0));
+
+  /* expense split (overview feature feeds the investment side) */
+  const byCat = new Map<string, number>();
+  for (const e of expenses) {
+    const cat = e.category || "other";
+    byCat.set(cat, (byCat.get(cat) ?? 0) + (Number(e.amount) || 0));
   }
-
-  if (reportsQuery.isError) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription className="text-sm">{s.errorLoad}</AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (reports.length === 0) {
-    return (
-      <Card className="p-8 text-center space-y-3">
-        <ScanSearch className="mx-auto h-10 w-10 text-muted-foreground" aria-hidden />
-        <p className="font-medium text-base">{s.healthEmpty}</p>
-        <p className="text-sm text-muted-foreground">{s.healthEmptyBody}</p>
-        <Button onClick={() => setView("disease")} className="min-h-11 text-base">
-          <Bug className="h-4 w-4" aria-hidden />
-          {s.checkWithAI}
-        </Button>
-      </Card>
-    );
-  }
+  const topCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
 
   return (
-    <div className="space-y-3">
-      {reports.map((r) => {
-        const conf =
-          typeof r.confidence === "number" && !Number.isNaN(r.confidence)
-            ? r.confidence <= 1
-              ? Math.round(r.confidence * 100)
-              : Math.round(r.confidence)
-            : null;
-        const recs = parseRecs(r.recommendations);
-        return (
-          <Card key={r.id} className="p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 space-y-1">
-                <p className="text-base font-bold">
-                  {r.cropName} - {r.diagnosis}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {conf != null && <Badge variant="secondary" className="text-xs">{conf}%</Badge>}
-                  <SeverityBadge severity={r.severity} />
-                  <span className="text-xs text-muted-foreground">{fmtDate(r.createdAt)}</span>
+    <div className="space-y-4">
+      <FarmSelect farms={farms} value={farmId} onChange={onFarmChange} />
+
+      {/* hero: sell-your-harvest scenario */}
+      <Card className="overflow-hidden">
+        <div className="flex items-center gap-2 bg-primary px-4 py-3 text-primary-foreground">
+          <TrendingUp className="h-4 w-4 shrink-0" aria-hidden />
+          <p className="text-sm font-semibold">{s.profitTitle}</p>
+        </div>
+        <div className="grid grid-cols-3 gap-2 p-4 text-center">
+          <div className="rounded-lg bg-muted p-3">
+            <p className="text-[11px] font-medium leading-tight text-muted-foreground">{s.profitRevenue}</p>
+            <p className="mt-1 text-lg font-bold sm:text-xl">{inr(revenue, true)}</p>
+          </div>
+          <div className="rounded-lg bg-muted p-3">
+            <p className="text-[11px] font-medium leading-tight text-muted-foreground">{s.profitInvestment}</p>
+            <p className="mt-1 text-lg font-bold sm:text-xl">{inr(investment, true)}</p>
+          </div>
+          <div className={cn("rounded-lg p-3", net >= 0 ? "bg-secondary" : "bg-destructive/10")}>
+            <p className="text-[11px] font-medium leading-tight text-muted-foreground">
+              {net >= 0 ? s.profitNet : s.profitLoss}
+            </p>
+            <p className={cn("mt-1 text-lg font-bold sm:text-xl", net >= 0 ? "text-primary" : "text-destructive")}>
+              {inr(net, true)}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
+          {margin != null && (
+            <Badge variant="outline" className="gap-1">
+              {s.profitMargin}: {margin >= 0 ? "+" : ""}{margin}%
+            </Badge>
+          )}
+          <Badge variant="outline">
+            {s.profitLow}: {inr(revenue * 0.9 - investment, true)}
+          </Badge>
+          <Badge variant="outline">
+            {s.profitHigh}: {inr(revenue * 1.1 - investment, true)}
+          </Badge>
+        </div>
+      </Card>
+
+      {/* data completeness hints (feeds from crops / tasks tabs) */}
+      {(missing || planned > 0 || pending > 0) && (
+        <div className="space-y-1.5 rounded-lg border border-dashed bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+          {missing && (
+            <p className="flex items-start gap-1.5">
+              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              {s.profitNoData}
+            </p>
+          )}
+          {planned > 0 && (
+            <p className="flex items-start gap-1.5">
+              <Sprout className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              {s.profitPlanned(String(planned))}
+            </p>
+          )}
+          {pending > 0 && (
+            <p className="flex items-start gap-1.5">
+              <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              {s.profitPendingTasks(String(pending))}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* crop-wise profit breakdown (feeds from crops tab) */}
+      <Card className="p-4">
+        <p className="mb-3 text-sm font-bold">{s.profitPerCrop}</p>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{s.profitNoSellable}</p>
+        ) : (
+          <div className="space-y-3">
+            {rows.map((r) => {
+              const rev = r.yieldQ * r.price;
+              const share = revenue > 0 ? Math.round((rev / revenue) * 100) : 0;
+              return (
+                <div key={r.crop.id} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold">{r.crop.cropName}</span>
+                      <StatusBadge status={r.crop.status} />
+                    </span>
+                    <span className="shrink-0 font-bold text-primary">
+                      {inr(rev, true)}
+                      {share > 0 && <span className="ml-1.5 text-xs font-medium text-muted-foreground">{share}%</span>}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={cn("h-full rounded-full", r.crop.status === "harvested" ? "bg-amber-500" : "bg-primary")}
+                      style={{ width: `${Math.max(2, share)}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {num(r.yieldQ)} {s.quintal} x {inr(r.price, true)}/{s.quintal}
+                  </p>
                 </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-11 w-11 shrink-0 text-destructive hover:text-destructive"
-                onClick={() => onAskDelete("report", r.id, r.cropName)}
-                aria-label={t("delete")}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden />
-              </Button>
-            </div>
-            {r.imageData && (
-              <img src={r.imageData} alt={r.diagnosis} className="mt-3 max-h-24 rounded-md border object-cover" />
-            )}
-            {(recs.list || recs.sections || recs.text) && (
-              <Collapsible className="mt-2">
-                <CollapsibleTrigger className="group inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary">
-                  <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
-                  {s.recommendations}
-                </CollapsibleTrigger>
-                <CollapsibleContent className="mt-2 space-y-2 text-sm">
-                  {recs.list && (
-                    <ul className="list-disc space-y-1 pl-5">
-                      {recs.list.map((item, i) => <li key={i}>{item}</li>)}
-                    </ul>
-                  )}
-                  {recs.sections?.map((sec, i) => (
-                    <div key={i}>
-                      <p className="font-semibold">{sec.title}</p>
-                      <ul className="list-disc space-y-1 pl-5">
-                        {sec.items.map((item, j) => <li key={j}>{item}</li>)}
-                      </ul>
-                    </div>
-                  ))}
-                  {recs.text && <p>{recs.text}</p>}
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-          </Card>
-        );
-      })}
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {/* where the investment goes (feeds from expenses tab) */}
+      {topCats.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {topCats.map(([cat, sum]) => {
+            const Icon = EXP_ICON[cat] ?? MoreHorizontal;
+            return (
+              <Badge key={cat} variant="secondary" className="gap-1.5 px-2.5 py-1.5 text-sm">
+                <Icon className="h-3.5 w-3.5" aria-hidden />
+                {EXPCAT[lang][cat as keyof typeof EXPCAT.en] ?? cat}: {inr(sum, true)}
+              </Badge>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -1783,6 +1817,7 @@ export default function FarmView() {
   const { lang, t } = useI18n();
   const s = T[lang];
   const user = useAppStore((st) => st.user);
+  const sessionChecked = useAppStore((st) => st.sessionChecked);
   const qc = useQueryClient();
   const [tab, setTab] = useState("overview");
   const [farmId, setFarmId] = useState("");
@@ -1794,7 +1829,7 @@ export default function FarmView() {
   const farmsQuery = useQuery({
     queryKey: ["farms"],
     queryFn: () => get<{ farms: FarmWithDetails[] }>("/api/farms"),
-    enabled: !!user,
+    enabled: !!user && sessionChecked,
   });
   const farms = farmsQuery.data?.farms ?? [];
   const selected = farms.find((f) => f.id === farmId) ?? farms[0];
@@ -1893,7 +1928,7 @@ export default function FarmView() {
             {s.tabTasks}
             {pendingTasks > 0 && <span className="ml-1 font-bold">({pendingTasks})</span>}
           </TabsTrigger>
-          <TabsTrigger value="health" className="px-1 text-xs sm:text-sm">{s.tabHealth}</TabsTrigger>
+          <TabsTrigger value="profit" className="px-1 text-xs sm:text-sm">{s.tabProfit}</TabsTrigger>
         </TabsList>
 
         {/* ---------- OVERVIEW ---------- */}
@@ -1945,34 +1980,33 @@ export default function FarmView() {
                     </div>
                   </div>
                   <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
-                    {loc && (
-                      <p className="flex items-center gap-1.5">
-                        <MapPin className="h-4 w-4 shrink-0" aria-hidden />
-                        {loc}
-                      </p>
-                    )}
+                    <p className="flex items-center gap-1.5">
+                      <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                      {loc || <span className="italic">{s.notProvided}</span>}
+                    </p>
                     <p className="flex items-center gap-1.5">
                       <Ruler className="h-4 w-4 shrink-0" aria-hidden />
                       {num(farm.landArea)} {UNIT[lang][farm.areaUnit as keyof typeof UNIT.en] ?? farm.areaUnit}
                     </p>
-                    {farm.soilType && (
-                      <p className="flex items-center gap-1.5">
-                        <Layers className="h-4 w-4 shrink-0" aria-hidden />
-                        {SOIL[lang][farm.soilType as keyof typeof SOIL.en] ?? farm.soilType}
-                      </p>
-                    )}
-                    {farm.irrigation && (
-                      <p className="flex items-center gap-1.5">
-                        <Droplet className="h-4 w-4 shrink-0" aria-hidden />
-                        {IRRIGATION[lang][farm.irrigation as keyof typeof IRRIGATION.en] ?? farm.irrigation}
-                      </p>
-                    )}
+                    <p className="flex items-center gap-1.5">
+                      <Layers className="h-4 w-4 shrink-0" aria-hidden />
+                      {farm.soilType && farm.soilType !== "unknown"
+                        ? SOIL[lang][farm.soilType as keyof typeof SOIL.en] ?? farm.soilType
+                        : <span className="italic">{s.notProvided}</span>}
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <Droplet className="h-4 w-4 shrink-0" aria-hidden />
+                      {farm.irrigation
+                        ? IRRIGATION[lang][farm.irrigation as keyof typeof IRRIGATION.en] ?? farm.irrigation
+                        : <span className="italic">{s.notProvided}</span>}
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <FlaskConical className="h-4 w-4 shrink-0" aria-hidden />
+                      {farm.soilPh != null
+                        ? <>pH {num(farm.soilPh)}</>
+                        : <span className="italic">{s.notProvided}</span>}
+                    </p>
                   </div>
-                  {farm.soilPh != null && (
-                    <Badge variant="secondary" className="mt-2 text-xs">
-                      pH {num(farm.soilPh)}
-                    </Badge>
-                  )}
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <div className="rounded-lg bg-muted p-2 text-center">
                       <p className="text-lg font-bold text-primary">{activeCrops}</p>
@@ -2008,9 +2042,9 @@ export default function FarmView() {
           <TasksTab farms={farms} farmId={selected?.id ?? ""} onFarmChange={setFarmId} onAskDelete={askDelete} />
         </TabsContent>
 
-        {/* ---------- HEALTH ---------- */}
-        <TabsContent value="health">
-          <HealthTab onAskDelete={askDelete} />
+        {/* ---------- PROFIT ---------- */}
+        <TabsContent value="profit">
+          <ProfitTab farms={farms} farmId={selected?.id ?? ""} onFarmChange={setFarmId} />
         </TabsContent>
       </Tabs>
 

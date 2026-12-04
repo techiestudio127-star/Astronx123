@@ -1,11 +1,28 @@
 "use client";
 
-import React, { useMemo } from "react";
+/**
+ * Farm Report - "Antique Survey Chart" edition.
+ *
+ * Design rules honoured here:
+ *  1. NO diagram/chart widgets anywhere - every section presents real data
+ *     in a structured format (field -> value / category -> amount -> share).
+ *  2. Whenever the farmer did not provide a value, the report shows
+ *     "Data is not provided by farmer" instead of a blank or a dash.
+ *  3. The farm map contains NO decorative diagrams. It is an antique
+ *     survey chart that presents the live farm profile data (farmer, phone,
+ *     village, district, state, land area, soil type, pH, irrigation) in a
+ *     structured record, and it refetches on mount so any profile update
+ *     made in My Farm is reflected immediately.
+ *
+ * Everything stays inside .print-area so the PDF export keeps working.
+ */
+
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, inr } from "@/lib/api-client";
+import { get, inr, num } from "@/lib/api-client";
 import { useI18n, type Lang } from "@/lib/i18n";
 import { useAppStore } from "@/lib/stores";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -29,17 +46,8 @@ import {
   ClipboardList,
   Bug,
   Sprout,
-  Building2,
+  Map as MapIcon,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
 
 type Trilingual = Record<Lang, string>;
 
@@ -76,6 +84,7 @@ interface FarmDetail {
   landArea?: number | null;
   areaUnit?: string | null;
   soilType?: string | null;
+  soilPh?: number | null;
   irrigation?: string | null;
   crops: CropRow[];
   expenses: ExpenseRow[];
@@ -106,6 +115,13 @@ interface DiseaseDetectResult {
   diagnoses?: { name?: string; confidence?: number }[];
 }
 
+/** Shown whenever the farmer has not provided a value. */
+const NOT_PROVIDED: Record<Lang, string> = {
+  en: "Data is not provided by farmer",
+  kn: "ರೈತರಿಂದ ಮಾಹಿತಿ ನೀಡಲಾಗಿಲ್ಲ",
+  hi: "किसान द्वारा डेटा नहीं दिया गया",
+};
+
 const TXT = {
   en: {
     loginTitle: "Login to generate your farm report",
@@ -127,8 +143,8 @@ const TXT = {
     expensesSummary: "Expenses summary",
     colCategory: "Category",
     colAmount: "Amount",
+    colShare: "Share",
     total: "Total",
-    expensesChart: "Expenses by category",
     aiAdvice: "Latest AI crop advice",
     aiEstimate: "AI estimate",
     colProfit: "Profit range",
@@ -152,6 +168,19 @@ const TXT = {
     noDataYet: "No data yet",
     bestAiCrop: (name: string, low: string, high: string, total: string) =>
       `Best AI crop: ${name} - profit ${low} to ${high}. Your current total expenses: ${total}.`,
+    /* map additions */
+    mapTitle: "Farm map",
+    mapSubtitle: "Farm Profile Survey Chart",
+    /* farm profile section */
+    farmDetails: "Farm profile",
+    farmsLabel: "Farm(s)",
+    village: "Village",
+    district: "District",
+    state: "State",
+    landArea: "Land area",
+    soilType: "Soil type",
+    soilPh: "Soil pH",
+    irrigation: "Irrigation",
   },
   kn: {
     loginTitle: "ನಿಮ್ಮ ಫಾರ್ಮ್ ವರದಿ ಪಡೆಯಲು ಲಾಗಿನ್ ಮಾಡಿ",
@@ -173,8 +202,8 @@ const TXT = {
     expensesSummary: "ಖರ್ಚು ಸಾರಾಂಶ",
     colCategory: "ವಿಭಾಗ",
     colAmount: "ಮೊತ್ತ",
+    colShare: "ಪಾಲು",
     total: "ಒಟ್ಟು",
-    expensesChart: "ವಿಭಾಗವಾರು ಖರ್ಚು",
     aiAdvice: "ಇತ್ತೀಚಿನ AI ಬೆಳೆ ಸಲಹೆ",
     aiEstimate: "AI ಅಂದಾಜು",
     colProfit: "ಲಾಭ ವ್ಯಾಪ್ತಿ",
@@ -197,6 +226,19 @@ const TXT = {
     noDataYet: "ಇನ್ನೂ ಮಾಹಿತಿ ಇಲ್ಲ",
     bestAiCrop: (name: string, low: string, high: string, total: string) =>
       `AI ಶಿಫಾರಸಿನ ಅತ್ಯುತ್ತಮ ಬೆಳೆ: ${name} - ಲಾಭ ${low} ರಿಂದ ${high}. ನಿಮ್ಮ ಪ್ರಸ್ತುತ ಒಟ್ಟು ಖರ್ಚು: ${total}.`,
+    /* map additions */
+    mapTitle: "ಹೊಲದ ನಕ್ಷೆ",
+    mapSubtitle: "ಹೊಲದ ಪ್ರೊಫೈಲ್ ಸಮೀಕ್ಷಾ ನಕ್ಷೆ",
+    /* farm profile section */
+    farmDetails: "ಹೊಲದ ವಿವರ",
+    farmsLabel: "ಹೊಲ(ಗಳು)",
+    village: "ಹಳ್ಳಿ",
+    district: "ಜಿಲ್ಲೆ",
+    state: "ರಾಜ್ಯ",
+    landArea: "ಭೂಮಿಯ ವಿಸ್ತೀರ್ಣ",
+    soilType: "ಮಣ್ಣಿನ ಬಗೆ",
+    soilPh: "ಮಣ್ಣಿನ pH",
+    irrigation: "ನೀರಾವರಿ",
   },
   hi: {
     loginTitle: "अपनी फार्म रिपोर्ट बनाने के लिए लॉगिन करें",
@@ -218,8 +260,8 @@ const TXT = {
     expensesSummary: "खर्च सारांश",
     colCategory: "श्रेणी",
     colAmount: "राशि",
+    colShare: "हिस्सा",
     total: "कुल",
-    expensesChart: "श्रेणी अनुसार खर्च",
     aiAdvice: "नवीनतम AI फसल सलाह",
     aiEstimate: "AI अनुमान",
     colProfit: "लाभ सीमा",
@@ -242,6 +284,19 @@ const TXT = {
     noDataYet: "अभी कोई डेटा नहीं",
     bestAiCrop: (name: string, low: string, high: string, total: string) =>
       `AI की सबसे अच्छी फसल: ${name} - लाभ ${low} से ${high}. आपका मौजूदा कुल खर्च: ${total}.`,
+    /* map additions */
+    mapTitle: "खेत का नक्शा",
+    mapSubtitle: "खेत प्रोफ़ाइल सर्वे नक्शा",
+    /* farm profile section */
+    farmDetails: "खेत की जानकारी",
+    farmsLabel: "खेत",
+    village: "गाँव",
+    district: "जिला",
+    state: "राज्य",
+    landArea: "भूमि क्षेत्र",
+    soilType: "मिट्टी का प्रकार",
+    soilPh: "मिट्टी pH",
+    irrigation: "सिंचाई",
   },
 } as const;
 
@@ -251,7 +306,7 @@ const EXPENSE_CATEGORIES: { key: string; label: Trilingual }[] = [
   { key: "pesticide", label: { en: "Pesticide", kn: "ಕೀಟನಾಶಕ", hi: "कीटनाशक" } },
   { key: "labour", label: { en: "Labour", kn: "ಕೂಲಿ", hi: "मज़दूरी" } },
   { key: "irrigation", label: { en: "Irrigation", kn: "ನೀರಾವರಿ", hi: "सिंचाई" } },
-  { key: "transport", label: { en: "Transport", kn: "ಸಾರಿಗೆ", hi: "ढुलाई" } },
+  { key: "transport", label: { en: "Transport", kn: "ಸಾರಿಗೆ", hi: "ढುಲಾई" } },
   { key: "equipment", label: { en: "Equipment", kn: "ಯಂತ್ರೋಪಕರಣ", hi: "यंत्र" } },
   { key: "other", label: { en: "Other", kn: "ಇತರೆ", hi: "अन्य" } },
 ];
@@ -274,10 +329,17 @@ const IRRIGATION_LABELS: Record<string, string> = {
 
 const LOCALE: Record<Lang, string> = { en: "en-IN", kn: "kn-IN", hi: "hi-IN" };
 
+/* --------------------------- antique map palette --------------------------- */
+
+const INK = "#5a4632";
+const INK_SOFT = "#7a6647";
+const RED = "#9d4a2f";
+const SERIF = "Georgia, 'Times New Roman', serif";
+
 function fmtDate(iso: string | null | undefined, lang: Lang): string {
-  if (!iso) return "-";
+  if (!iso) return NOT_PROVIDED[lang];
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
+  if (Number.isNaN(d.getTime())) return NOT_PROVIDED[lang];
   try {
     return d.toLocaleDateString(LOCALE[lang], {
       day: "numeric",
@@ -293,10 +355,28 @@ function statusLabel(status: string, lang: Lang): string {
   return STATUS_LABEL[status]?.[lang] ?? status;
 }
 
+/* ------------------------------ value helpers ------------------------------ */
+
+/** Human value for expected yield ("12.5 qtl") or null when not provided. */
+function yieldText(v: string | number | null | undefined): string | null {
+  const n = typeof v === "number" ? v : Number(v);
+  if (v == null || v === "" || Number.isNaN(n) || n <= 0) return null;
+  return `${num(n)} qtl`;
+}
+
+/** Human value for expected price ("₹2,500/qtl") or null when not provided. */
+function priceText(v: string | number | null | undefined): string | null {
+  const n = typeof v === "number" ? v : Number(v);
+  if (v == null || v === "" || Number.isNaN(n) || n <= 0) return null;
+  return `${inr(n)}/qtl`;
+}
+
 export default function ReportView() {
   const { lang, t } = useI18n();
   const s = TXT[lang];
+  const np = NOT_PROVIDED[lang];
   const user = useAppStore((st) => st.user);
+  const sessionChecked = useAppStore((st) => st.sessionChecked);
   const setView = useAppStore((st) => st.setView);
   const lastCropRec = useAppStore((st) => st.lastCropRec) as CropRecResult | null;
   const lastDisease = useAppStore((st) => st.lastDisease) as DiseaseDetectResult | null;
@@ -304,29 +384,37 @@ export default function ReportView() {
 
   const farmsQuery = useQuery({
     queryKey: ["farms"],
-    queryFn: async () => {
-      const res = await get<{ farms: FarmDetail[] }>("/api/farms");
-      return res.farms;
-    },
-    enabled: !!user,
+    queryFn: () => get<{ farms: FarmDetail[] }>("/api/farms"),
+    enabled: !!user && sessionChecked,
+    // Live updates: always refetch when the report opens so recent profile
+    // edits made in My Farm are reflected immediately.
+    refetchOnMount: "always",
   });
 
   const diseaseQuery = useQuery({
     queryKey: ["disease-reports"],
-    queryFn: async () => {
-      const res = await get<{ reports: DiseaseReportRow[] }>("/api/disease-reports");
-      return res.reports;
-    },
+    queryFn: () => get<{ reports: DiseaseReportRow[] }>("/api/disease-reports"),
     enabled: !!user,
+    refetchOnMount: "always",
   });
 
+  /* Shape-tolerant: other views share the ["farms"] / ["disease-reports"]
+   * cache keys and store the { x: [...] } wrapper shape (farm-view and
+   * home-view read data?.farms). This view therefore stores the SAME shape
+   * - never a bare array, which would poison the shared cache and make
+   * My Farm / Home show "No farms yet". Both shapes are still accepted on
+   * read for robustness. */
   const farms = useMemo(() => {
-    const d = farmsQuery.data;
-    return Array.isArray(d) ? d : [];
+    const d = farmsQuery.data as unknown;
+    if (Array.isArray(d)) return d as FarmDetail[];
+    const inner = (d as { farms?: unknown } | null | undefined)?.farms;
+    return Array.isArray(inner) ? (inner as FarmDetail[]) : [];
   }, [farmsQuery.data]);
   const reports = useMemo(() => {
-    const d = diseaseQuery.data;
-    return Array.isArray(d) ? d : [];
+    const d = diseaseQuery.data as unknown;
+    if (Array.isArray(d)) return d as DiseaseReportRow[];
+    const inner = (d as { reports?: unknown } | null | undefined)?.reports;
+    return Array.isArray(inner) ? (inner as DiseaseReportRow[]) : [];
   }, [diseaseQuery.data]);
 
   /* expenses by category */
@@ -342,9 +430,10 @@ export default function ReportView() {
     return map;
   }, [farms]);
 
-  const chartData = useMemo(
+  const expenseRows = useMemo(
     () =>
       EXPENSE_CATEGORIES.filter((c) => (expenseByCategory.get(c.key) ?? 0) > 0).map((c) => ({
+        key: c.key,
         name: c.label[lang],
         amount: expenseByCategory.get(c.key) ?? 0,
       })),
@@ -371,6 +460,44 @@ export default function ReportView() {
   const generatedDate = useMemo(() => new Date(), []);
   const isLoading = user && (farmsQuery.isLoading || diseaseQuery.isLoading);
   const hasError = !!farmsQuery.error || !!diseaseQuery.error;
+
+  /* ------------------- farm map (live farm profile data) ------------------- */
+  const farmNames = farms.map((f) => f.name).join(", ");
+  const mapTitleText = farmNames || np;
+
+  /* farm profile aggregate values (never invented - empty means not provided) */
+  const profile = useMemo(() => {
+    const uniq = (arr: (string | null | undefined)[]) =>
+      Array.from(new Set(arr.map((x) => (x ?? "").trim()).filter(Boolean)));
+    const villages = uniq(farms.map((f) => f.village));
+    const districts = uniq(farms.map((f) => f.district));
+    const states = uniq(farms.map((f) => f.state));
+    const units = uniq(farms.map((f) => f.areaUnit));
+    const totalArea = farms.reduce((a, f) => a + (Number(f.landArea) || 0), 0);
+    const soils = uniq(
+      farms.map((f) => (f.soilType && f.soilType !== "unknown" ? SOIL_LABELS[f.soilType] ?? f.soilType : ""))
+    );
+    const phValues = farms
+      .map((f) => (typeof f.soilPh === "number" && f.soilPh > 0 ? num(f.soilPh) : ""))
+      .filter(Boolean);
+    const irrigations = uniq(
+      farms.map((f) => (f.irrigation ? IRRIGATION_LABELS[f.irrigation] ?? f.irrigation : ""))
+    );
+    return {
+      villages: villages.join(", "),
+      districts: districts.join(", "),
+      states: states.join(", "),
+      area:
+        farms.length > 0 && totalArea > 0
+          ? units.length === 1
+            ? `${num(totalArea)} ${units[0] === "hectare" ? "ha" : "acre"}`
+            : farms.map((f) => `${num(f.landArea)} ${f.areaUnit ?? ""}`.trim()).join(", ")
+          : "",
+      soils: soils.join(", "),
+      ph: phValues.join(", "),
+      irrigations: irrigations.join(", "),
+    };
+  }, [farms]);
 
   /* guest view */
   if (!user) {
@@ -432,65 +559,136 @@ export default function ReportView() {
           </CardContent>
         </Card>
       ) : (
-        <div className="print-area bg-card border rounded-lg p-6 flex flex-col gap-6">
+        <div className="print-area bg-card border rounded-lg p-4 sm:p-6 flex flex-col gap-6">
           {/* Header */}
           <div>
             <div className="flex items-center gap-2">
               <FileText className="size-5 text-primary" />
               <h2 className="text-lg font-bold">{s.reportTitle}</h2>
             </div>
-            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
-              <p>
-                <span className="text-muted-foreground">{s.farmer}:</span>{" "}
-                <span className="font-semibold">{user.name}</span>
-              </p>
-              <p>
-                <span className="text-muted-foreground">{s.phone}:</span>{" "}
-                <span className="font-semibold">{user.phone}</span>
-              </p>
-              <p>
-                <span className="text-muted-foreground">{s.generatedOn}:</span>{" "}
-                {fmtDate(generatedDate.toISOString(), lang)}
-              </p>
-            </div>
           </div>
 
           <Separator />
 
-          {/* Farms list */}
-          <section>
-            <h3 className="flex items-center gap-2 text-base font-bold mb-2">
-              <Building2 className="size-4 text-primary" />
-              {s.myFarms}
-            </h3>
-            {farms.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{s.noDataYet}</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {farms.map((farm) => (
-                  <div key={farm.id} className="rounded-md border p-3 text-sm">
-                    <p className="font-semibold">
-                      {farm.name}
-                      {farm.village ? `, ${farm.village}` : ""}
-                      {farm.district ? `, ${farm.district}` : ""}
+          {/* ========== FARM MAP - antique survey chart with live profile data ========== */}
+          {/* The map contains NO decorative diagrams. It presents the farm profile
+           *  data in a structured record, styled like an old survey chart.
+           *  Missing values show "Data is not provided by farmer". Data comes
+           *  live from the farms query, so profile edits show up immediately. */}
+          <section aria-labelledby="rep-map-title">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 id="rep-map-title" className="flex items-center gap-2 text-base font-bold">
+                <MapIcon className="size-4 text-primary" />
+                {s.mapTitle}
+                <Badge variant="secondary">{s.myFarms}: {farmNames || np}</Badge>
+              </h3>
+            </div>
+
+            <div
+              className="relative overflow-hidden rounded-md shadow-lg"
+              style={{
+                border: `6px solid ${INK}`,
+                background:
+                  "radial-gradient(115% 95% at 50% 38%, #f8efd6 0%, #f1e4c2 52%, #e5d3a6 80%, #d3ba8b 100%)",
+              }}
+            >
+              {/* faint surveyor's graticule - background style only, no diagrams */}
+              <div
+                className="pointer-events-none absolute inset-0 opacity-[0.07]"
+                style={{
+                  backgroundImage:
+                    "repeating-linear-gradient(0deg, #5a4632 0 1px, transparent 1px 56px), repeating-linear-gradient(90deg, #5a4632 0 1px, transparent 1px 56px)",
+                }}
+                aria-hidden
+              />
+              {/* aged vignette */}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(92% 88% at 50% 45%, rgba(107,79,38,0) 60%, rgba(107,79,38,0.26) 100%)",
+                }}
+                aria-hidden
+              />
+
+              <div className="relative p-4 sm:p-6" style={{ fontFamily: SERIF, color: "#4a3a26" }}>
+                {/* corner rosettes */}
+                <span aria-hidden className="absolute left-2 top-2 size-2.5 rotate-45" style={{ background: INK }} />
+                <span aria-hidden className="absolute right-2 top-2 size-2.5 rotate-45" style={{ background: INK }} />
+                <span aria-hidden className="absolute bottom-2 left-2 size-2.5 rotate-45" style={{ background: INK }} />
+                <span aria-hidden className="absolute bottom-2 right-2 size-2.5 rotate-45" style={{ background: INK }} />
+
+                {/* title cartouche */}
+                <div
+                  className="mx-auto mb-5 w-full max-w-md rounded-md border-2 px-4 py-2.5 text-center shadow-sm"
+                  style={{ borderColor: INK, background: "#f3e5bd" }}
+                >
+                  <div className="flex items-center justify-center gap-2">
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: RED }} />
+                    <p className="min-w-0 truncate text-base font-bold sm:text-lg" title={mapTitleText}>
+                      {mapTitleText}
                     </p>
-                    <p className="text-muted-foreground">
-                      {farm.landArea != null
-                        ? `${farm.landArea} ${farm.areaUnit ?? "acre"}`
-                        : "-"}
-                      {farm.soilType ? ` | ${SOIL_LABELS[farm.soilType] ?? farm.soilType}` : ""}
-                      {farm.irrigation
-                        ? ` | ${IRRIGATION_LABELS[farm.irrigation] ?? farm.irrigation}`
-                        : ""}
-                    </p>
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: RED }} />
                   </div>
-                ))}
+                  <p className="mt-1 text-[10px] uppercase italic" style={{ letterSpacing: "0.22em", color: INK_SOFT }}>
+                    {s.mapSubtitle}
+                  </p>
+                </div>
+
+                {/* structured farm profile record - every value is real farm data */}
+                <div
+                  className="mx-auto max-w-2xl overflow-hidden rounded-md border-2"
+                  style={{ borderColor: INK, background: "#f6ecd2" }}
+                >
+                  {([
+                    [s.farmer, user.name?.trim() || np],
+                    [s.phone, user.phone?.trim() || np],
+                    [s.farmsLabel, farmNames || np],
+                    [s.village, profile.villages || np],
+                    [s.district, profile.districts || np],
+                    [s.state, profile.states || np],
+                    [s.landArea, profile.area || np],
+                    [s.soilType, profile.soils || np],
+                    [s.soilPh, profile.ph || np],
+                    [s.irrigation, profile.irrigations || np],
+                    [s.generatedOn, fmtDate(generatedDate.toISOString(), lang)],
+                  ] as [string, string][]).map(([label, value], i) => {
+                    const missing = value === np;
+                    return (
+                      <div
+                        key={label}
+                        className="flex items-start gap-3 px-4 py-2.5"
+                        style={{
+                          borderTop: i === 0 ? "none" : "1px solid rgba(90, 70, 50, 0.3)",
+                          background: i % 2 ? "rgba(90, 70, 50, 0.045)" : "transparent",
+                        }}
+                      >
+                        <span
+                          className="w-2/5 shrink-0 text-xs font-semibold uppercase sm:w-1/3"
+                          style={{ letterSpacing: "0.06em", color: INK_SOFT }}
+                        >
+                          {label}
+                        </span>
+                        <span
+                          className={`min-w-0 flex-1 break-words text-sm ${missing ? "italic" : "font-semibold"}`}
+                          style={{ color: missing ? "#9c8a68" : "#3d3317" }}
+                        >
+                          {value}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            )}
+            </div>
           </section>
 
+          <Separator />
+
+          {/* ========================= DATA SECTIONS ========================= */}
+
           {/* Crop status */}
-          <section>
+          <section id="rep-crops">
             <h3 className="flex items-center gap-2 text-base font-bold mb-2">
               <Sprout className="size-4 text-primary" />
               {s.cropStatus}
@@ -515,11 +713,19 @@ export default function ReportView() {
                     {crops.map((crop) => (
                       <TableRow key={crop.id}>
                         <TableCell className="font-medium">{crop.cropName}</TableCell>
-                        <TableCell>{crop.variety ?? "-"}</TableCell>
-                        <TableCell>{statusLabel(crop.status, lang)}</TableCell>
-                        <TableCell>{fmtDate(crop.sowingDate, lang)}</TableCell>
                         <TableCell>
-                          {[crop.expectedYield, crop.expectedPrice].filter(Boolean).join(" / ") || "-"}
+                          {crop.variety?.trim() || <span className="italic text-muted-foreground">{np}</span>}
+                        </TableCell>
+                        <TableCell>{statusLabel(crop.status, lang)}</TableCell>
+                        <TableCell>
+                          {crop.sowingDate
+                            ? fmtDate(crop.sowingDate, lang)
+                            : <span className="italic text-muted-foreground">{np}</span>}
+                        </TableCell>
+                        <TableCell>
+                          {[yieldText(crop.expectedYield), priceText(crop.expectedPrice)]
+                            .filter(Boolean)
+                            .join(" / ") || <span className="italic text-muted-foreground">{np}</span>}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -529,8 +735,8 @@ export default function ReportView() {
             })()}
           </section>
 
-          {/* Expenses summary */}
-          <section>
+          {/* Expenses summary - structured table (no charts) */}
+          <section id="rep-expenses">
             <h3 className="flex items-center gap-2 text-base font-bold mb-2">
               <ReceiptText className="size-4 text-primary" />
               {s.expensesSummary}
@@ -538,82 +744,102 @@ export default function ReportView() {
             {totalExpenses === 0 ? (
               <p className="text-sm text-muted-foreground">{s.noDataYet}</p>
             ) : (
-              <div className="flex flex-col gap-4">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{s.colCategory}</TableHead>
-                      <TableHead className="text-right">{s.colAmount}</TableHead>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{s.colCategory}</TableHead>
+                    <TableHead className="text-right">{s.colAmount}</TableHead>
+                    <TableHead className="text-right">{s.colShare}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {expenseRows.map((row) => (
+                    <TableRow key={row.key}>
+                      <TableCell>{row.name}</TableCell>
+                      <TableCell className="text-right">{inr(row.amount)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {totalExpenses > 0
+                          ? `${((row.amount / totalExpenses) * 100).toFixed(1)}%`
+                          : "-"}
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {chartData.map((row) => (
-                      <TableRow key={row.name}>
-                        <TableCell>{row.name}</TableCell>
-                        <TableCell className="text-right">{inr(row.amount)}</TableCell>
-                      </TableRow>
-                    ))}
-                    <TableRow>
-                      <TableCell className="font-bold">{s.total}</TableCell>
-                      <TableCell className="text-right font-bold">{inr(totalExpenses)}</TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">{s.expensesChart}</p>
-                  <div className="h-56 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={chartData} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="name" fontSize={11} interval={0} angle={-20} textAnchor="end" height={60} />
-                        <YAxis
-                          fontSize={11}
-                          tickFormatter={(v: number) => inr(v, true)}
-                          width={70}
-                        />
-                        <Tooltip formatter={(v) => inr(Number(v))} />
-                        <Bar dataKey="amount" fill="#2e7d32" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              </div>
+                  ))}
+                  <TableRow>
+                    <TableCell className="font-bold">{s.total}</TableCell>
+                    <TableCell className="text-right font-bold">{inr(totalExpenses)}</TableCell>
+                    <TableCell className="text-right font-bold">100%</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
             )}
           </section>
 
-          {/* Latest AI crop advice */}
-          <section>
-            <h3 className="flex items-center gap-2 text-base font-bold mb-2">
-              <TrendingUp className="size-4 text-primary" />
-              {s.aiAdvice}
-              <Badge variant="secondary">{s.aiEstimate}</Badge>
-            </h3>
-            {cropRecItems.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{s.noDataYet}</p>
-            ) : (
-              <div className="flex flex-col gap-1.5 text-sm">
-                {cropRecItems.map((item, i) => {
-                  const name = item.name ?? (i === 0 ? "-" : `- ${i + 1}`);
-                  const localName =
-                    lang === "kn" ? item.nameKn : lang === "hi" ? item.nameHi : item.name;
-                  const displayName = localName || item.name || name;
-                  return (
-                    <p key={i}>
-                      {i + 1}.{" "}
-                      <span className="font-semibold">{displayName}</span>
-                      {" - "}
-                      {item.profitLow != null && item.profitHigh != null
-                        ? `${inr(item.profitLow)} - ${inr(item.profitHigh)}`
-                        : "-"}
-                    </p>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          {/* Latest AI crop advice + profit snapshot */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <TrendingUp className="size-4 text-primary" />
+                  {s.aiAdvice}
+                  <Badge variant="secondary">{s.aiEstimate}</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {cropRecItems.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{s.noDataYet}</p>
+                ) : (
+                  <div className="flex flex-col gap-1.5 text-sm">
+                    {cropRecItems.map((item, i) => {
+                      const localName =
+                        lang === "kn" ? item.nameKn : lang === "hi" ? item.nameHi : item.name;
+                      const displayName = localName || item.name || "";
+                      return (
+                        <p key={i}>
+                          {i + 1}.{" "}
+                          {displayName ? (
+                            <span className="font-semibold">{displayName}</span>
+                          ) : (
+                            <span className="italic text-muted-foreground">{np}</span>
+                          )}
+                          {" - "}
+                          {item.profitLow != null && item.profitHigh != null
+                            ? `${inr(item.profitLow)} - ${inr(item.profitHigh)}`
+                            : <span className="italic text-muted-foreground">{np}</span>}
+                        </p>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <TrendingUp className="size-4 text-primary" />
+                  {s.profitSnapshot}
+                  <Badge variant="secondary">{s.aiEstimate}</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {bestCrop && typeof bestCrop.profitLow === "number" && typeof bestCrop.profitHigh === "number" ? (
+                  <p className="text-sm">
+                    {s.bestAiCrop(
+                      bestCrop.name || np,
+                      inr(bestCrop.profitLow),
+                      inr(bestCrop.profitHigh),
+                      inr(totalExpenses)
+                    )}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{s.noDataYet}</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
 
           {/* Disease history */}
-          <section>
+          <section id="rep-disease">
             <h3 className="flex items-center gap-2 text-base font-bold mb-2">
               <Bug className="size-4 text-primary" />
               {s.diseaseHistory}
@@ -624,7 +850,7 @@ export default function ReportView() {
                 {lastDisease?.diagnoses && lastDisease.diagnoses.length > 0 && (
                   <p className="text-sm">
                     <span className="text-muted-foreground">{s.latestDevice}: </span>
-                    {lastDisease.diagnoses[0]?.name ?? "-"}
+                    {lastDisease.diagnoses[0]?.name || np}
                     {typeof lastDisease.diagnoses[0]?.confidence === "number"
                       ? ` (${Math.round((lastDisease.diagnoses[0]?.confidence ?? 0) * 100)}%)`
                       : ""}
@@ -650,7 +876,7 @@ export default function ReportView() {
                       <TableCell>
                         {typeof rep.confidence === "number"
                           ? `${Math.round(rep.confidence * 100)}%`
-                          : "-"}
+                          : <span className="italic text-muted-foreground">{np}</span>}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -660,7 +886,7 @@ export default function ReportView() {
           </section>
 
           {/* Open tasks */}
-          <section>
+          <section id="rep-tasks">
             <h3 className="flex items-center gap-2 text-base font-bold mb-2">
               <ClipboardList className="size-4 text-primary" />
               {s.openTasks}
@@ -681,7 +907,11 @@ export default function ReportView() {
                   {openTasks.slice(0, 10).map((task) => (
                     <TableRow key={task.id}>
                       <TableCell>{task.title}</TableCell>
-                      <TableCell>{fmtDate(task.dueDate, lang)}</TableCell>
+                      <TableCell>
+                        {task.dueDate
+                          ? fmtDate(task.dueDate, lang)
+                          : <span className="italic text-muted-foreground">{np}</span>}
+                      </TableCell>
                       <TableCell>
                         <Badge variant={task.done ? "secondary" : "outline"}>
                           {task.done ? s.stateDone : s.stateOpen}
@@ -691,27 +921,6 @@ export default function ReportView() {
                   ))}
                 </TableBody>
               </Table>
-            )}
-          </section>
-
-          {/* Profit snapshot */}
-          <section>
-            <h3 className="flex items-center gap-2 text-base font-bold mb-2">
-              <TrendingUp className="size-4 text-primary" />
-              {s.profitSnapshot}
-              <Badge variant="secondary">{s.aiEstimate}</Badge>
-            </h3>
-            {bestCrop && typeof bestCrop.profitLow === "number" && typeof bestCrop.profitHigh === "number" ? (
-              <p className="text-sm">
-                {s.bestAiCrop(
-                  bestCrop.name ?? "-",
-                  inr(bestCrop.profitLow),
-                  inr(bestCrop.profitHigh),
-                  inr(totalExpenses)
-                )}
-              </p>
-            ) : (
-              <p className="text-sm text-muted-foreground">{s.noDataYet}</p>
             )}
           </section>
 
