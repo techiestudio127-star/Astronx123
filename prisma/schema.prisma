@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ KrishiMitra AI Data Models ============
+
+model Farmer {
+  id           String   @id @default(cuid())
+  name         String
+  phone        String   @unique
+  pinHash      String
+  language     String   @default("kn")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  sessionToken String?  @unique
+  farms        Farm[]
+  chatMessages ChatMessage[]
+  savedMarkets SavedMarket[]
+}
+
+model Farm {
+  id          String  @id @default(cuid())
+  farmerId    String
+  farmer      Farmer  @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  name        String
+  village     String  @default("")
+  district    String  @default("")
+  state       String  @default("Karnataka")
+  landArea    Float   @default(1)
+  areaUnit    String  @default("acre") // acre | hectare
+  soilType    String?
+  soilPh      Float?
+  irrigation  String? // rainfed | canal | borewell | drip | sprinkler
+  latitude    Float?
+  longitude   Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  crops           CropRecord[]
+  expenses        Expense[]
+  diseaseReports  DiseaseReport[]
+  tasks           FarmTask[]
+}
+
+model CropRecord {
+  id            String    @id @default(cuid())
+  farmId        String
+  farm          Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  cropName      String
+  variety       String?
+  sowingDate    DateTime?
+  harvestDate   DateTime?
+  status        String    @default("active") // planned | active | harvested
+  expectedYield Float?
+  expectedPrice Float?
+  notes         String?
+  createdAt     DateTime  @default(now())
+}
+
+model Expense {
+  id        String   @id @default(cuid())
+  farmId    String
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  category  String // seed | fertilizer | pesticide | labour | irrigation | transport | equipment | other
+  amount    Float
+  note      String?
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+}
+
+model DiseaseReport {
+  id              String   @id @default(cuid())
+  farmId          String?
+  farm            Farm?    @relation(fields: [farmId], references: [id], onDelete: SetNull)
+  cropName        String
+  imageData       String? // compressed data-url thumbnail
+  diagnosis       String
+  confidence      Float?
+  severity        String?
+  recommendations String? // JSON string
+  createdAt       DateTime @default(now())
+}
+
+model FarmTask {
+  id        String    @id @default(cuid())
+  farmId    String
+  farm      Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  title     String
+  category  String    @default("general") // sowing | irrigation | fertilizer | pest | harvest | general
+  dueDate   DateTime?
+  done      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  farmerId  String
+  farmer    Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  role      String // user | assistant
+  content   String
+  language  String   @default("kn")
+  createdAt DateTime @default(now())
+}
+
+model SavedMarket {
+  id        String   @id @default(cuid())
+  farmerId  String
+  farmer    Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  name      String
+  district  String
+  address   String?
+  createdAt DateTime @default(now())
+}
+
+// ============ KrishiMitra Live Data Sync Models ============
+
+/// One mandi price observation for one commodity at one market on one date.
+/// Rows accumulate daily from the auto-sync engine, giving a permanent
+/// history of today's + previous days' prices.
+model PriceRecord {
+  id        String   @id @default(cuid())
+  crop      String
+  market    String
+  district  String
+  state     String   @default("Karnataka")
+  min       Float
+  max       Float
+  modal     Float
+  unit      String   @default("₹/quintal")
+  priceDate String // YYYY-MM-DD (IST date of the mandi price)
+  source    String   @default("AGMARKNET")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([crop, market, priceDate])
+  @@index([crop, priceDate])
+  @@index([priceDate])
+}
+
+/// Government scheme entry. Seeded with a curated baseline and enriched
+/// daily by the auto-sync engine, which appends newly launched schemes.
+model Scheme {
+  id          String   @id @default(cuid())
+  slug        String   @unique // stable identity for dedupe (name-based)
+  name        String
+  nameKn      String   @default("")
+  nameHi      String   @default("")
+  short       String   @default("")
+  shortKn     String   @default("")
+  shortHi     String   @default("")
+  level       String   @default("central") // central | karnataka | state
+  website     String   @default("")
+  details     String   @default("[]") // JSON: {eligibility[], benefits[], documents[], applySteps[]} trilingual
+  source      String   @default("curated") // curated | myscheme | web
+  sourceUrl   String   @default("")
+  autoAdded   Boolean  @default(false)
+  addedAt     DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Bookkeeping for periodic background syncs (prices, schemes, ...).
+model SyncState {
+  id         String   @id @default(cuid())
+  key        String   @unique // "market-prices" | "govt-schemes"
+  lastSyncAt DateTime @default(now())
+  lastResult String   @default("") // human-readable summary of last sync
+  lastStatus String   @default("ok") // ok | partial | failed
+}
