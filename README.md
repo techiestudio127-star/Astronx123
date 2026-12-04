@@ -2,7 +2,7 @@
 
 # 🌾 KrishiMitra AI — Deliverables Package
 
-### The Intelligent Farming Assistant for Karnataka Farmers
+### The Intelligent Farming Assistant for  Farmers
 
 A production-ready, multilingual (English · ಕನ್ನಡ · हिन्दी) farming companion web app built  
 An AI-powered, multilingual farming companion designed to help farmers make more informed day-to-day agricultural decisions.
